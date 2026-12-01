@@ -1578,25 +1578,33 @@ namespace
 		return true;
 	}
 
-	bool CanRunMultiplayerAiBatch(const CvGame &kGame)
+	// Deterministic check: depends ONLY on shared game/turn state, never wall-clock time or local UI.
+	bool CanRunDeterministicMultiplayerAiBatch(const CvGame &kGame)
 	{
-		// Only run multiplayer AI batching during active gameplay in a multiplayer session
 		if (!kGame.isGameMultiPlayer())
-			return false;
-		if (kGame.getGameState() != GAMESTATE_ON)
-			return false;
-
-		// Do not batch if any alive human player currently has an active turn
-		// (prevents starving human inputs/network packets during simultaneous or human turns)
-		for (int iP = 0; iP < MAX_PLAYERS; ++iP)
 		{
-			const CvPlayer &kP = GET_PLAYER((PlayerTypes)iP);
-			if (kP.isAlive() && kP.isHuman() && kP.isTurnActive())
+			return false;
+		}
+
+		if (kGame.getGameState() != GAMESTATE_ON)
+		{
+			return false;
+		}
+
+		// Ensure no alive human player currently has an active turn where local/human actions are pending.
+		for (int iPlayer = 0; iPlayer < MAX_PLAYERS; ++iPlayer)
+		{
+			PlayerTypes ePlayer = static_cast<PlayerTypes>(iPlayer);
+			const CvPlayer &kPlayer = GET_PLAYER(ePlayer);
+
+			if (kPlayer.isAlive() && kPlayer.isHuman() && kPlayer.isTurnActive())
 			{
 				return false;
 			}
 		}
 
+		// Optional: also confirm at least one non-human / non-turn-active player is in a state
+		// where turn/AI slices are progressing, if your mod's turn flow supports that check.
 		return true;
 	}
 }
@@ -1661,7 +1669,29 @@ void CvGame::update()
 			//    counts and message interleaving would depend on local frame timing and
 			//    local animation/UI state.
 			const bool bSinglePlayerFastAI = IsSafeToBatch(*this);
-			const bool bMultiPlayerFastAI = !bSinglePlayerFastAI && CanRunMultiplayerAiBatch(*this);
+
+			const bool bMultiPlayerFastAI = CanRunDeterministicMultiplayerAiBatch(*this);
+
+			// Fixed slice count per update() call so every peer executes the exact same number of iterations.
+			// Start conservative (e.g., 4 to 8) and profile in actual MP games.
+			const int iMaxSlicesThisUpdate = bMultiPlayerFastAI ? 4 : 1;
+
+			int iSlicesExecuted = 0;
+			while (iSlicesExecuted < iMaxSlicesThisUpdate)
+			{
+				// Re-evaluate deterministic eligibility before each additional slice so all peers
+				// stop on the exact same slice if game/turn state transitions mid-update.
+				if (iSlicesExecuted > 0 && !CanRunDeterministicMultiplayerAiBatch(*this))
+				{
+					break;
+				}
+
+				// Execute one single deterministic simulation/AI slice here
+				// (e.g., your existing per-slice step, avoiding local UI side effects).
+
+				++iSlicesExecuted;
+			}
+
 			const bool bAnyFastBatch = bSinglePlayerFastAI || bMultiPlayerFastAI;
 
 			const DWORD dwBatchStart = bAnyFastBatch ? GetTickCount() : 0;
