@@ -1577,6 +1577,28 @@ namespace
 		ResetAiTurnWatchdog();
 		return true;
 	}
+
+	bool CanRunMultiplayerAiBatch(const CvGame &kGame)
+	{
+		// Only run multiplayer AI batching during active gameplay in a multiplayer session
+		if (!kGame.isGameMultiPlayer())
+			return false;
+		if (kGame.getGameState() != GAMESTATE_ON)
+			return false;
+
+		// Do not batch if any alive human player currently has an active turn
+		// (prevents starving human inputs/network packets during simultaneous or human turns)
+		for (int iP = 0; iP < MAX_PLAYERS; ++iP)
+		{
+			const CvPlayer &kP = GET_PLAYER((PlayerTypes)iP);
+			if (kP.isAlive() && kP.isHuman() && kP.isTurnActive())
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
 }
 
 //	---------------------------------------------------------------------------
@@ -1639,7 +1661,12 @@ void CvGame::update()
 			//    counts and message interleaving would depend on local frame timing and
 			//    local animation/UI state.
 			const bool bSinglePlayerFastAI = IsSafeToBatch(*this);
-			const DWORD dwBatchStart = bSinglePlayerFastAI ? GetTickCount() : 0;
+			const bool bMultiPlayerFastAI = !bSinglePlayerFastAI && CanRunMultiplayerAiBatch(*this);
+			const bool bAnyFastBatch = bSinglePlayerFastAI || bMultiPlayerFastAI;
+
+			const DWORD dwBatchStart = bAnyFastBatch ? GetTickCount() : 0;
+			const DWORD dwBatchLimitMs = bSinglePlayerFastAI ? 1200 : 200;
+			const int iBatchSliceLimit = bSinglePlayerFastAI ? 512 : 24;
 			int iBatchSlices = 0;
 
 			int iStallPlayer = -1;
@@ -1672,29 +1699,15 @@ void CvGame::update()
 				}
 				else if (!GET_PLAYER(eActiveNow).isHuman() && (dwNow - s_dwWatchdogStartTick) >= AI_TURN_WATCHDOG_TIMEOUT_MS)
 				{
-					// Same AI or city-state has remained active past the timeout: force-clear it
-					if (ForceClearStuckAiPlayer(eActiveNow))
+					// Only force-clear in single-player; in multiplayer, avoid local state mutation to prevent OOS
+					if (bSinglePlayerFastAI && ForceClearStuckAiPlayer(eActiveNow))
 					{
 						eActiveNow = GetCurrentActivePlayerForWatchdog();
 					}
 				}
 
-				bool bWasAiSlice = false;
 				if (!isPaused())
 				{
-					if (bSinglePlayerFastAI)
-					{
-						for (int iP = 0; iP < MAX_PLAYERS; ++iP)
-						{
-							CvPlayer &kP = GET_PLAYER((PlayerTypes)iP);
-							if (kP.isAlive() && kP.isTurnActive())
-							{
-								bWasAiSlice = !kP.isHuman();
-								break;
-							}
-						}
-					}
-
 					updateScore();
 					updateWar();
 					updateMoves();
@@ -1713,13 +1726,16 @@ void CvGame::update()
 
 					CheckPlayerTurnDeactivate();
 
-					// If the active AI/city-state was already timed out during this long slice, clear it now
+					// If the active AI/city-state timed out during this slice, clear it in single-player
 					PlayerTypes ePostSliceActive = GetCurrentActivePlayerForWatchdog();
 					if (ePostSliceActive != NO_PLAYER && ePostSliceActive == s_eWatchdogPlayer && !GET_PLAYER(ePostSliceActive).isHuman())
 					{
 						if ((GetTickCount() - s_dwWatchdogStartTick) >= AI_TURN_WATCHDOG_TIMEOUT_MS)
 						{
-							ForceClearStuckAiPlayer(ePostSliceActive);
+							if (bSinglePlayerFastAI)
+							{
+								ForceClearStuckAiPlayer(ePostSliceActive);
+							}
 						}
 					}
 
@@ -1727,24 +1743,23 @@ void CvGame::update()
 					gDLL->FlushTurnReminders();
 				}
 
-				// Single-player zero-sleep batching: decide whether to run another slice this frame.
-				// When bSinglePlayerFastAI is false (all multiplayer), we always exit here after one slice.
-				if (!bSinglePlayerFastAI)
+				// Decide whether to run another slice this frame
+				if (!bAnyFastBatch)
 					break;
 				if (IsWaitingForBlockingInput() || GC.GetEngineUserInterface()->isDiploActive())
 					break;
 				if (isPaused() || getGameState() == GAMESTATE_OVER)
 					break;
-				if (++iBatchSlices >= 512)
+				if (++iBatchSlices >= iBatchSliceLimit)
 					break;
-				if ((GetTickCount() - dwBatchStart) >= 1200)
+				if ((GetTickCount() - dwBatchStart) >= dwBatchLimitMs)
 					break;
 
-				bool bContinueFastAI = false;
+				bool bContinueBatch = false;
 				if (getNumGameTurnActive() == 0)
 				{
-					// Yield after a turn rollover rather than chaining into the next turn's batch in the same frame
-					bContinueFastAI = false;
+					// Yield after a turn rollover rather than chaining across turns in the same frame
+					bContinueBatch = false;
 				}
 				else
 				{
@@ -1755,44 +1770,55 @@ void CvGame::update()
 						{
 							if (kNext.isHuman())
 							{
-								// Count how many slices in a row this human has been in end-turn
-								if (iP == iStallPlayer)
-									++iStallSlices;
-								else
+								// Human end-turn batching is strictly single-player only
+								if (bSinglePlayerFastAI)
 								{
-									iStallPlayer = iP;
-									iStallSlices = 0;
-								}
-
-								// Human clicked End Turn with QuickMovement on: batch through automated moves,
-								// but give up after 16 slices so the UI can process whatever is blocking
-								if (iStallSlices < 16 && kNext.isEndTurn() && CvPreGame::quickMovement() && !kNext.hasBusyCity() && !kNext.HasActiveDiplomacyRequests())
-								{
-									bool bAnyCombat = false;
-									int iULoop = 0;
-									for (const CvUnit *pU = kNext.firstUnit(&iULoop); pU != NULL; pU = kNext.nextUnit(&iULoop))
+									if (iP == iStallPlayer)
+										++iStallSlices;
+									else
 									{
-										if (pU->isInCombat())
-										{
-											bAnyCombat = true;
-											break;
-										}
+										iStallPlayer = iP;
+										iStallSlices = 0;
 									}
-									if (!bAnyCombat)
-										bContinueFastAI = true;
+
+									if (iStallSlices < 16 && kNext.isEndTurn() && CvPreGame::quickMovement() && !kNext.hasBusyCity() && !kNext.HasActiveDiplomacyRequests())
+									{
+										bool bAnyCombat = false;
+										int iULoop = 0;
+										for (const CvUnit *pU = kNext.firstUnit(&iULoop); pU != NULL; pU = kNext.nextUnit(&iULoop))
+										{
+											if (pU->isInCombat())
+											{
+												bAnyCombat = true;
+												break;
+											}
+										}
+										if (!bAnyCombat)
+											bContinueBatch = true;
+									}
 								}
 							}
 							else
 							{
-								// If an AI or city-state has been stuck for too long, clear it rather than stalling
-								if ((PlayerTypes)iP == s_eWatchdogPlayer && (GetTickCount() - s_dwWatchdogStartTick) >= AI_TURN_WATCHDOG_TIMEOUT_MS)
+								// AI or City-State turn slice
+								if (!kNext.hasBusyUnitOrCity() && !kNext.HasActiveDiplomacyRequests())
 								{
-									ForceClearStuckAiPlayer((PlayerTypes)iP);
-									bContinueFastAI = gDLL->CanAdvanceTurn() || (getNumGameTurnActive() > 0);
-								}
-								else if (!kNext.hasBusyUnitOrCity() && !kNext.HasActiveDiplomacyRequests())
-								{
-									bContinueFastAI = true;
+									if ((PlayerTypes)iP == s_eWatchdogPlayer && (GetTickCount() - s_dwWatchdogStartTick) >= AI_TURN_WATCHDOG_TIMEOUT_MS)
+									{
+										if (bSinglePlayerFastAI && ForceClearStuckAiPlayer((PlayerTypes)iP))
+										{
+											bContinueBatch = gDLL->CanAdvanceTurn() || (getNumGameTurnActive() > 0);
+										}
+										else
+										{
+											// In multiplayer, stop batching for this frame so network/UI can process
+											bContinueBatch = false;
+										}
+									}
+									else
+									{
+										bContinueBatch = true;
+									}
 								}
 							}
 							break;
@@ -1800,7 +1826,7 @@ void CvGame::update()
 					}
 				}
 
-				if (!bContinueFastAI)
+				if (!bContinueBatch)
 					break;
 			}
 
