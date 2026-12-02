@@ -1586,7 +1586,8 @@ namespace
 			return false;
 		}
 
-		if (kGame.getGameState() != GAMESTATE_ON)
+		// CvGame::getGameState() is non-const in CvGameCoreDLL_Expansion2
+		if (const_cast<CvGame &>(kGame).getGameState() != GAMESTATE_ON)
 		{
 			return false;
 		}
