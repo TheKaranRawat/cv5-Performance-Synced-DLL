@@ -3764,6 +3764,20 @@ MajorCivApproachTypes CvDiplomacyAI::GetBestApproachTowardsMajorCiv(PlayerTypes 
 	}
 
 	////////////////////////////////////
+	// SAME IDEOLOGY - less likely to go to war with someone who shares our ideology
+	////////////////////////////////////
+
+	PolicyBranchTypes eMyIdeology = m_pPlayer->GetPlayerPolicies()->GetLateGamePolicyTree();
+	PolicyBranchTypes eTheirIdeology = GET_PLAYER(ePlayer).GetPlayerPolicies()->GetLateGamePolicyTree();
+	if(eMyIdeology != NO_POLICY_BRANCH_TYPE && eMyIdeology == eTheirIdeology)
+	{
+		viApproachWeights[MAJOR_CIV_APPROACH_WAR] *= 50;
+		viApproachWeights[MAJOR_CIV_APPROACH_WAR] /= 100;
+		viApproachWeights[MAJOR_CIV_APPROACH_DECEPTIVE] *= 50;
+		viApproachWeights[MAJOR_CIV_APPROACH_DECEPTIVE] /= 100;
+	}
+
+	////////////////////////////////////
 	// Is this player already in a war with someone who isn't us?
 	////////////////////////////////////
 
@@ -15747,8 +15761,8 @@ void CvDiplomacyAI::DoLuxuryTrade(PlayerTypes ePlayer, DiploStatementTypes& eSta
 /// Possibile Contact Statement - Embassy Exchange
 void CvDiplomacyAI::DoEmbassyExchange(PlayerTypes ePlayer, DiploStatementTypes& eStatement, CvDeal* pDeal)
 {	
-	if (GET_PLAYER(ePlayer).isHuman())
-    return;
+	//if (GET_PLAYER(ePlayer).isHuman())
+    //return;
 	
 	CvAssertMsg(ePlayer >= 0, "DIPLOMACY_AI: Invalid Player Index.  Please send Jon this with your last 5 autosaves and what changelist # you're playing.");
 	CvAssertMsg(ePlayer < MAX_MAJOR_CIVS, "DIPLOMACY_AI: Invalid Player Index.  Please send Jon this with your last 5 autosaves and what changelist # you're playing.");
