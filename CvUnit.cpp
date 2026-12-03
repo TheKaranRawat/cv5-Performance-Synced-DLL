@@ -1,5 +1,5 @@
 /*	-------------------------------------------------------------------------------------------------------
-	© 1991-2012 Take-Two Interactive Software and its subsidiaries.  Developed by Firaxis Games.  
+	ï¿½ 1991-2012 Take-Two Interactive Software and its subsidiaries.  Developed by Firaxis Games.  
 	Sid Meier's Civilization V, Civ, Civilization, 2K Games, Firaxis Games, Take-Two Interactive Software 
 	and their respective logos are all trademarks of Take-Two interactive Software, Inc.  
 	All other marks and trademarks are the property of their respective owners.  
@@ -6097,19 +6097,59 @@ void CvUnit::DoAttrition()
 	}
 }
 
+// ---------------------------------------------------------------------------------
+// Replace canAirlift / getAirliftToPlot / getAirliftFromPlot / canAirliftAt / airlift
+// in CvUnit.cpp with everything below. Changes are marked "ALLIED-CS".
+// airlift() and getAirliftFromPlot() are unchanged; they are included so the block
+// can be pasted over the old one in one piece.
+// ---------------------------------------------------------------------------------
+
+// ALLIED-CS: true if pCity belongs to a city-state that is allied with ePlayer.
+// Reads only synced game state (no active-player / UI data), so it gives the same
+// answer on every machine in a multiplayer game.
+static bool AirliftIsAlliedMinorCity(const CvCity *pCity, PlayerTypes ePlayer)
+{
+	if (pCity == NULL || ePlayer == NO_PLAYER)
+	{
+		return false;
+	}
+
+	const PlayerTypes eCityOwner = pCity->getOwner();
+	if (eCityOwner == NO_PLAYER || eCityOwner == ePlayer)
+	{
+		return false;
+	}
+
+	CvPlayer &kCityOwner = GET_PLAYER(eCityOwner);
+	if (!kCityOwner.isMinorCiv())
+	{
+		return false;
+	}
+
+	CvMinorCivAI *pMinorAI = kCityOwner.GetMinorCivAI();
+	if (pMinorAI == NULL)
+	{
+		return false;
+	}
+
+	return pMinorAI->IsAllies(ePlayer);
+}
+
 //	--------------------------------------------------------------------------------
-bool CvUnit::canAirlift(const CvPlot* pPlot) const
+bool CvUnit::canAirlift(const CvPlot *pPlot) const
 #if defined(MOD_GLOBAL_RELOCATION)
 {
 	return (getAirliftFromPlot(pPlot) != NULL);
 }
 
-const CvPlot* CvUnit::getAirliftToPlot(const CvPlot* pPlot, bool bIncludeCities) const
+const CvPlot *CvUnit::getAirliftToPlot(const CvPlot *pPlot, bool bIncludeCities) const
 {
 
 #if defined(MOD_EVENTS_AIRLIFT)
-	if (MOD_EVENTS_AIRLIFT) {
-		if (GAMEEVENTINVOKE_TESTANY(GAMEEVENT_CanAirliftTo, getOwner(), GetID(), pPlot->getX(), pPlot->getY()) == GAMEEVENTRETURN_TRUE) {
+	if (MOD_EVENTS_AIRLIFT)
+	{
+		if (GAMEEVENTINVOKE_TESTANY(GAMEEVENT_CanAirliftTo, getOwner(), GetID(), pPlot->getX(), pPlot->getY()) == GAMEEVENTRETURN_TRUE)
+		{
 			return pPlot;
 		}
 	}
@@ -6127,12 +6167,13 @@ const CvPlot* CvUnit::getAirliftToPlot(const CvPlot* pPlot, bool bIncludeCities)
 	}
 
 #if defined(MOD_EVENTS_AIRLIFT)
-	if (!bIncludeCities) {
+	if (!bIncludeCities)
+	{
 		return NULL;
 	}
 #endif
 
-	CvCity* pEndCity = pPlot->getPlotCity();
+	CvCity *pEndCity = pPlot->getPlotCity();
 	if (pEndCity == NULL)
 	{
 		pEndCity = pPlot->GetAdjacentCity();
@@ -6140,6 +6181,14 @@ const CvPlot* CvUnit::getAirliftToPlot(const CvPlot* pPlot, bool bIncludeCities)
 		{
 			return NULL;
 		}
+	}
+
+	// ALLIED-CS: an allied city-state's city (or a tile next to it) is a valid
+	// destination, and it needs no airport. Whether the unit can actually stand
+	// on the tile is still decided by canMoveInto() in canAirliftAt().
+	if (AirliftIsAlliedMinorCity(pEndCity, getOwner()))
+	{
+		return pPlot;
 	}
 
 	if (!pEndCity->CanAirlift())
@@ -6150,11 +6199,11 @@ const CvPlot* CvUnit::getAirliftToPlot(const CvPlot* pPlot, bool bIncludeCities)
 	return pPlot;
 }
 
-const CvPlot* CvUnit::getAirliftFromPlot(const CvPlot* pPlot) const
+const CvPlot *CvUnit::getAirliftFromPlot(const CvPlot *pPlot) const
 #endif
 {
 	VALIDATE_OBJECT
-	CvCity* pCity;
+	CvCity *pCity;
 
 #if defined(MOD_GLOBAL_RELOCATION)
 	// Early out if we're a trade unit
@@ -6165,14 +6214,16 @@ const CvPlot* CvUnit::getAirliftFromPlot(const CvPlot* pPlot) const
 #endif
 
 #if defined(MOD_EVENTS_AIRLIFT)
-	if (MOD_EVENTS_AIRLIFT) {
-		if (GAMEEVENTINVOKE_TESTANY(GAMEEVENT_CanAirliftFrom, getOwner(), GetID(), pPlot->getX(), pPlot->getY()) == GAMEEVENTRETURN_TRUE) {
+	if (MOD_EVENTS_AIRLIFT)
+	{
+		if (GAMEEVENTINVOKE_TESTANY(GAMEEVENT_CanAirliftFrom, getOwner(), GetID(), pPlot->getX(), pPlot->getY()) == GAMEEVENTRETURN_TRUE)
+		{
 			return pPlot;
 		}
 	}
 #endif
 
-	if(getDomainType() != DOMAIN_LAND)
+	if (getDomainType() != DOMAIN_LAND)
 	{
 #if defined(MOD_GLOBAL_RELOCATION)
 		return NULL;
@@ -6181,7 +6232,7 @@ const CvPlot* CvUnit::getAirliftFromPlot(const CvPlot* pPlot) const
 #endif
 	}
 
-	if(hasMoved())
+	if (hasMoved())
 	{
 #if defined(MOD_GLOBAL_RELOCATION)
 		return NULL;
@@ -6202,7 +6253,7 @@ const CvPlot* CvUnit::getAirliftFromPlot(const CvPlot* pPlot) const
 		}
 	}
 
-	const CvPlot* pFromPlot = pPlot;
+	const CvPlot *pFromPlot = pPlot;
 #endif
 
 	if (pPlot->isWater())
@@ -6215,7 +6266,7 @@ const CvPlot* CvUnit::getAirliftFromPlot(const CvPlot* pPlot) const
 	}
 
 	pCity = pPlot->getPlotCity();
-	if(pCity == NULL)
+	if (pCity == NULL)
 	{
 		pCity = pPlot->GetAdjacentCity();
 		if (pCity == NULL)
@@ -6244,7 +6295,7 @@ const CvPlot* CvUnit::getAirliftFromPlot(const CvPlot* pPlot) const
 #endif
 
 #if defined(MOD_GLOBAL_RELOCATION)
-	if(pCity->getTeam() != getTeam())
+	if (pCity->getTeam() != getTeam())
 	{
 		return NULL;
 	}
@@ -6262,7 +6313,7 @@ const CvPlot* CvUnit::getAirliftFromPlot(const CvPlot* pPlot) const
 #if defined(MOD_GLOBAL_RELOCATION)
 	// Moved earlier on
 #else
-	if(pCity->getTeam() != getTeam())
+	if (pCity->getTeam() != getTeam())
 	{
 		return false;
 	}
@@ -6275,21 +6326,21 @@ const CvPlot* CvUnit::getAirliftFromPlot(const CvPlot* pPlot) const
 #endif
 }
 
-
 //	--------------------------------------------------------------------------------
-bool CvUnit::canAirliftAt(const CvPlot* pPlot, int iX, int iY) const
+bool CvUnit::canAirliftAt(const CvPlot *pPlot, int iX, int iY) const
 {
 	VALIDATE_OBJECT
-	CvPlot* pTargetPlot;
+	CvPlot *pTargetPlot;
 #if defined(MOD_GLOBAL_RELOCATION)
-	const CvPlot* pFromPlot = getAirliftFromPlot(pPlot);
-	
-	if(pFromPlot == NULL)
-#else
-	CvCity* pStartCity;
-	CvCity* pTargetCity;
+	const CvPlot *pFromPlot = getAirliftFromPlot(pPlot);
 
-	if(!canAirlift(pPlot))
+	if (pFromPlot == NULL)
+#else
+	CvCity *pStartCity;
+	CvCity *pTargetCity;
+	bool bAlliedMinorTarget = false; // ALLIED-CS
+
+	if (!canAirlift(pPlot))
 #endif
 	{
 		return false;
@@ -6297,7 +6348,7 @@ bool CvUnit::canAirliftAt(const CvPlot* pPlot, int iX, int iY) const
 
 #if !defined(MOD_GLOBAL_RELOCATION)
 	pStartCity = pPlot->getPlotCity();
-	if(pStartCity == NULL)
+	if (pStartCity == NULL)
 	{
 		pStartCity = pPlot->GetAdjacentCity();
 		if (pStartCity == NULL)
@@ -6311,30 +6362,38 @@ bool CvUnit::canAirliftAt(const CvPlot* pPlot, int iX, int iY) const
 	byte bMoveFlags = CvUnit::MOVEFLAG_DESTINATION;
 #if defined(MOD_GLOBAL_RELOCATION)
 	// Remove the water check as we could teleport onto a pontoon bridge
-	if(!pTargetPlot || !canMoveInto(*pTargetPlot, bMoveFlags))
+	if (!pTargetPlot || !canMoveInto(*pTargetPlot, bMoveFlags))
 #else
-	if(!pTargetPlot || !canMoveInto(*pTargetPlot, bMoveFlags) || pTargetPlot->isWater())
+	if (!pTargetPlot || !canMoveInto(*pTargetPlot, bMoveFlags) || pTargetPlot->isWater())
 #endif
 	{
 		return false;
 	}
 
 #if defined(MOD_GLOBAL_RELOCATION)
-	const CvPlot* pToPlot = getAirliftToPlot(pTargetPlot, pFromPlot->isCity());
-	if(pToPlot == NULL)
+	const CvPlot *pToPlot = getAirliftToPlot(pTargetPlot, pFromPlot->isCity());
+	if (pToPlot == NULL)
 	{
 		return false;
 	}
 #else
 	pTargetCity = pTargetPlot->getPlotCity();
-	if(pTargetCity == NULL)
+	if (pTargetCity == NULL)
 	{
 		pTargetCity = pTargetPlot->GetAdjacentFriendlyCity(getTeam());
 		if (pTargetCity == NULL)
 		{
-			return false;
+			// ALLIED-CS: no friendly city nearby, so try an allied city-state's city
+			pTargetCity = pTargetPlot->GetAdjacentCity();
+			if (pTargetCity == NULL || !AirliftIsAlliedMinorCity(pTargetCity, getOwner()))
+			{
+				return false;
+			}
 		}
 	}
+
+	// ALLIED-CS: allied city-state targets skip the airport and team checks below
+	bAlliedMinorTarget = AirliftIsAlliedMinorCity(pTargetCity, getOwner());
 #endif
 
 #if defined(MOD_GLOBAL_RELOCATION)
@@ -6347,19 +6406,19 @@ bool CvUnit::canAirliftAt(const CvPlot* pPlot, int iX, int iY) const
 	}
 
 #if !defined(MOD_GLOBAL_RELOCATION)
-	if (!pTargetCity->CanAirlift())
+	if (!bAlliedMinorTarget && !pTargetCity->CanAirlift())
 	{
 		return false;
 	}
 #endif
 
 	// No enemy units adjacent
-	CvPlot* pAdjacentPlot;
+	CvPlot *pAdjacentPlot;
 	int iI;
-	for(iI = 0; iI < NUM_DIRECTION_TYPES; ++iI)
+	for (iI = 0; iI < NUM_DIRECTION_TYPES; ++iI)
 	{
 		pAdjacentPlot = plotDirection(iX, iY, ((DirectionTypes)iI));
-		if(pAdjacentPlot != NULL)
+		if (pAdjacentPlot != NULL)
 		{
 			UnitHandle pDefender = pAdjacentPlot->getBestDefender(NO_PLAYER, getOwner(), NULL, true);
 			if (pDefender)
@@ -6370,7 +6429,7 @@ bool CvUnit::canAirliftAt(const CvPlot* pPlot, int iX, int iY) const
 	}
 
 #if !defined(MOD_GLOBAL_RELOCATION)
-	if(pTargetCity->getTeam() != getTeam())
+	if (!bAlliedMinorTarget && pTargetCity->getTeam() != getTeam())
 	{
 		return false;
 	}
@@ -6379,14 +6438,13 @@ bool CvUnit::canAirliftAt(const CvPlot* pPlot, int iX, int iY) const
 	return true;
 }
 
-
 //	--------------------------------------------------------------------------------
 bool CvUnit::airlift(int iX, int iY)
 {
 	VALIDATE_OBJECT
-	CvPlot* pTargetPlot;
+	CvPlot *pTargetPlot;
 
-	if(!canAirliftAt(plot(), iX, iY))
+	if (!canAirliftAt(plot(), iX, iY))
 	{
 		return false;
 	}
@@ -6394,27 +6452,26 @@ bool CvUnit::airlift(int iX, int iY)
 	pTargetPlot = GC.getMap().plot(iX, iY);
 	CvAssert(pTargetPlot != NULL);
 
-
 #if !defined(NO_ACHIEVEMENTS)
-	//Here's Looking at You, Kid
-	CvPlayerAI& kActivePlayer = GET_PLAYER(GC.getGame().getActivePlayer());
-	if(pTargetPlot != NULL && getOwner() == kActivePlayer.GetID() && kActivePlayer.isHuman())
+	// Here's Looking at You, Kid
+	CvPlayerAI &kActivePlayer = GET_PLAYER(GC.getGame().getActivePlayer());
+	if (pTargetPlot != NULL && getOwner() == kActivePlayer.GetID() && kActivePlayer.isHuman())
 	{
-		//Easy checks out of the way, now for the ugly ones.
+		// Easy checks out of the way, now for the ugly ones.
 
-		//Current City Casablanca?
-		CvPlot* pCurrentPlot = plot();
-		if(pCurrentPlot != NULL)
+		// Current City Casablanca?
+		CvPlot *pCurrentPlot = plot();
+		if (pCurrentPlot != NULL)
 		{
-			CvCity* pCurrentCity = pCurrentPlot->getPlotCity();
-			CvCity* pTargetCity = pTargetPlot->getPlotCity();
-			if(	pCurrentCity != NULL && pTargetCity != NULL &&
+			CvCity *pCurrentCity = pCurrentPlot->getPlotCity();
+			CvCity *pTargetCity = pTargetPlot->getPlotCity();
+			if (pCurrentCity != NULL && pTargetCity != NULL &&
 				strcmp(pCurrentCity->getNameKey(), "TXT_KEY_CITY_NAME_CASABLANCA") == 0 &&
 				pTargetCity->IsOriginalCapital())
 			{
 				const PlayerTypes eOriginalOwner = pTargetCity->getOriginalOwner();
-				CvPlayerAI& kOriginalPlayer = GET_PLAYER(eOriginalOwner);
-				if(strcmp(kOriginalPlayer.getCivilizationTypeKey(), "CIVILIZATION_PORTUGAL") == 0)
+				CvPlayerAI &kOriginalPlayer = GET_PLAYER(eOriginalOwner);
+				if (strcmp(kOriginalPlayer.getCivilizationTypeKey(), "CIVILIZATION_PORTUGAL") == 0)
 				{
 					gDLL->UnlockAchievement(ACHIEVEMENT_XP2_22);
 				}
@@ -6423,8 +6480,7 @@ bool CvUnit::airlift(int iX, int iY)
 	}
 #endif
 
-
-	if(pTargetPlot != NULL)
+	if (pTargetPlot != NULL)
 	{
 		finishMoves();
 		setXY(pTargetPlot->getX(), pTargetPlot->getY());
@@ -6433,7 +6489,6 @@ bool CvUnit::airlift(int iX, int iY)
 
 	return false;
 }
-
 
 //	--------------------------------------------------------------------------------
 bool CvUnit::isNukeVictim(const CvPlot* pPlot, TeamTypes eTeam) const
