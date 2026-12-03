@@ -1,9 +1,9 @@
 /*	-------------------------------------------------------------------------------------------------------
-	Â© 1991-2012 Take-Two Interactive Software and its subsidiaries.  Developed by Firaxis Games.
-	Sid Meier's Civilization V, Civ, Civilization, 2K Games, Firaxis Games, Take-Two Interactive Software
-	and their respective logos are all trademarks of Take-Two interactive Software, Inc.
-	All other marks and trademarks are the property of their respective owners.
-	All rights reserved.
+	© 1991-2012 Take-Two Interactive Software and its subsidiaries.  Developed by Firaxis Games.  
+	Sid Meier's Civilization V, Civ, Civilization, 2K Games, Firaxis Games, Take-Two Interactive Software 
+	and their respective logos are all trademarks of Take-Two interactive Software, Inc.  
+	All other marks and trademarks are the property of their respective owners.  
+	All rights reserved. 
 	------------------------------------------------------------------------------------------------------- */
 
 //
@@ -23,66 +23,62 @@
 #include "cvStopWatch.h"
 #include "CvUnitMovement.h"
 
-#define PATH_MOVEMENT_WEIGHT (1000)
-#define PATH_RIVER_WEIGHT (100)
-#define PATH_CITY_WEIGHT (0) // slewis - reduced this to zero because we shouldn't avoid cities any more due to new garrison rules
-#define PATH_DEFENSE_WEIGHT (10)
-#define PATH_TERRITORY_WEIGHT (3)
-#define PATH_STEP_WEIGHT (2)
-#define PATH_STRAIGHT_WEIGHT (1)
-#define PATH_PARTIAL_MOVE_WEIGHT (500)
-#define PATH_THROUGH_WATER (1000)
-#define PATH_STACKING_WEIGHT (1000000)
-#define PATH_CITY_AVOID_WEIGHT (0) // slewis - reduced this to zero because we shouldn't avoid cities any more due to new garrison rules
-#define PATH_EXPLORE_NON_HILL_WEIGHT (300)
-#define PATH_EXPLORE_NON_REVEAL_WEIGHT (10)
-#define PATH_INCORRECT_EMBARKING_WEIGHT (1000000)
-#define PATH_BUILD_ROUTE_EXISTING_ROUTE_WEIGHT (10)
-// #define PATH_BUILD_ROUTE_RESOURCE_WEIGHT						(2)
-#define PATH_BUILD_ROUTE_REMOVABLE_FEATURE_DISCOUNT (0.8f)
-#define PATH_BUILD_ROUTE_ALREADY_FLAGGED_DISCOUNT (0.5f)
-#define PATH_END_TURN_MOUNTAIN_WEIGHT (1000000)
-#define PATH_END_TURN_MISSIONARY_OTHER_TERRITORY (150000)
+#define PATH_MOVEMENT_WEIGHT									(1000)
+#define PATH_RIVER_WEIGHT										(100)
+#define PATH_CITY_WEIGHT										(0) // slewis - reduced this to zero because we shouldn't avoid cities any more due to new garrison rules
+#define PATH_DEFENSE_WEIGHT										(10)
+#define PATH_TERRITORY_WEIGHT									(3)
+#define PATH_STEP_WEIGHT										(2)
+#define PATH_STRAIGHT_WEIGHT									(1)
+#define PATH_PARTIAL_MOVE_WEIGHT								(500)
+#define PATH_THROUGH_WATER										(1000)
+#define PATH_STACKING_WEIGHT									(1000000)
+#define PATH_CITY_AVOID_WEIGHT									(0) // slewis - reduced this to zero because we shouldn't avoid cities any more due to new garrison rules
+#define	PATH_EXPLORE_NON_HILL_WEIGHT							(300)
+#define PATH_EXPLORE_NON_REVEAL_WEIGHT							(10)
+#define PATH_INCORRECT_EMBARKING_WEIGHT							(1000000)
+#define PATH_BUILD_ROUTE_EXISTING_ROUTE_WEIGHT					(10)
+//#define PATH_BUILD_ROUTE_RESOURCE_WEIGHT						(2)
+#define PATH_BUILD_ROUTE_REMOVABLE_FEATURE_DISCOUNT				(0.8f)
+#define PATH_BUILD_ROUTE_ALREADY_FLAGGED_DISCOUNT				(0.5f)
+#define PATH_END_TURN_MOUNTAIN_WEIGHT							(1000000)
+#define PATH_END_TURN_MISSIONARY_OTHER_TERRITORY				(150000)
 
 #include <xmmintrin.h>
 
 // until Tim is finished with AStar optimization
-#define LINT_EXTRA_SUPPRESSIONS                                                                                                                                         \
-	4100	 /* unreferenced formal parameter */                                                                                                                        \
-		4130 /* logical operation on address of a string constant */                                                                                                    \
-		4189 /* local variable is initialized but not referenced */                                                                                                     \
-		4239 /* nonstandard extension used */                                                                                                                           \
-		4238 /* nonstandard extension used : class rvalue used as lvalue */                                                                                             \
-		4505 /* unreferenced formal parameter */                                                                                                                        \
-		4512 /* assignment operator could not be generated */                                                                                                           \
-		4702 /* unreachable code */                                                                                                                                     \
-		4706 /* assignment within conditional expression */                                                                                                             \
-		6001 /* Using uninitialized memory */                                                                                                                           \
-		6011 /* dereferencing NULL pointer.  */                                                                                                                         \
-		6246 /* Local declaration of 'variable' hides declaration of the same name in outer scope. For additional information, see previous declaration at line 'XXX'*/ \
-		6262 /* Function uses 'xxxxx' bytes of stack: exceeds /analyze:stacksize'xxxxx'. Consider moving some data to heap */                                           \
-		6302 /* Format string mismatch */                                                                                                                               \
-		6385 /* invalid data: accessing <buffer name>, the readable size is <size1> bytes, but <size2> bytes may be read: Lines: x, y */                                \
-		6386 /* Buffer overrun */
+#define LINT_EXTRA_SUPPRESSIONS \
+	4100 /* unreferenced formal parameter */ \
+	4130 /* logical operation on address of a string constant */ \
+	4189 /* local variable is initialized but not referenced */ \
+	4239 /* nonstandard extension used */ \
+	4238 /* nonstandard extension used : class rvalue used as lvalue */ \
+	4505 /* unreferenced formal parameter */ \
+	4512 /* assignment operator could not be generated */ \
+	4702 /* unreachable code */ \
+	4706 /* assignment within conditional expression */ \
+	6001 /* Using uninitialized memory */ \
+	6011 /* dereferencing NULL pointer.  */ \
+	6246 /* Local declaration of 'variable' hides declaration of the same name in outer scope. For additional information, see previous declaration at line 'XXX'*/ \
+	6262 /* Function uses 'xxxxx' bytes of stack: exceeds /analyze:stacksize'xxxxx'. Consider moving some data to heap */ \
+	6302 /* Format string mismatch */ \
+	6385 /* invalid data: accessing <buffer name>, the readable size is <size1> bytes, but <size2> bytes may be read: Lines: x, y */ \
+	6386 /* Buffer overrun */
 #include "LintFree.h"
 
-#define PREFETCH_FASTAR_NODE(x)                 \
-	_mm_prefetch((const char *)x, _MM_HINT_T0); \
-	_mm_prefetch(((const char *)x) + 64, _MM_HINT_T0);
-#define PREFETCH_FASTAR_CVPLOT(x)               \
-	_mm_prefetch((const char *)x, _MM_HINT_T0); \
-	_mm_prefetch(((const char *)x) + 64, _MM_HINT_T0);
-static void PrefetchRegionCvAStar(const char *pHead, const uint uiSize)
+#define PREFETCH_FASTAR_NODE(x) _mm_prefetch((const char*)x,  _MM_HINT_T0 ); _mm_prefetch(((const char*)x)+64,  _MM_HINT_T0 );
+#define PREFETCH_FASTAR_CVPLOT(x) _mm_prefetch((const char*)x,  _MM_HINT_T0 ); _mm_prefetch(((const char*)x)+64,  _MM_HINT_T0 );
+static void PrefetchRegionCvAStar(const char* pHead, const uint uiSize)
 {
-	const uint uiLoop = (uiSize + (64 - 1)) / 64;
-	for (uint iCurr = 0; iCurr < uiLoop; ++iCurr)
+	const uint uiLoop = (uiSize+(64-1))/64;
+	for(uint iCurr = 0; iCurr<uiLoop; ++iCurr)
 	{
-		_mm_prefetch(pHead + (iCurr * 64), _MM_HINT_T0);
+		_mm_prefetch(pHead+(iCurr*64),  _MM_HINT_T0);
 	}
 }
 
 #if !defined(FINAL_RELESE)
-// #define PATH_FINDER_LOGGING
+//#define PATH_FINDER_LOGGING
 #endif
 
 //	--------------------------------------------------------------------------------
@@ -126,25 +122,25 @@ CvAStar::~CvAStar()
 /// Frees allocated memory
 void CvAStar::DeInit()
 {
-	if (m_ppaaNodes != NULL)
+	if(m_ppaaNodes != NULL)
 	{
-		for (int iI = 0; iI < m_iColumns; iI++)
+		for(int iI = 0; iI < m_iColumns; iI++)
 		{
 			FFREEALIGNED(m_ppaaNodes[iI]);
 		}
 
 		FFREEALIGNED(m_ppaaNodes);
-		m_ppaaNodes = 0;
+		m_ppaaNodes=0;
 	}
 }
 
 //	--------------------------------------------------------------------------------
 /// Initializes the AStar algorithm
-void CvAStar::Initialize(int iColumns, int iRows, bool bWrapX, bool bWrapY, CvAPointFunc IsPathDestFunc, CvAPointFunc DestValidFunc, CvAHeuristic HeuristicFunc, CvAStarFunc CostFunc, CvAStarFunc ValidFunc, CvAStarFunc NotifyChildFunc, CvAStarFunc NotifyListFunc, CvANumExtraChildren NumExtraChildrenFunc, CvAGetExtraChild GetExtraChildFunc, CvABegin InitializeFunc, CvAEnd UninitializeFunc, const void *pData)
+void CvAStar::Initialize(int iColumns, int iRows, bool bWrapX, bool bWrapY, CvAPointFunc IsPathDestFunc, CvAPointFunc DestValidFunc, CvAHeuristic HeuristicFunc, CvAStarFunc CostFunc, CvAStarFunc ValidFunc, CvAStarFunc NotifyChildFunc, CvAStarFunc NotifyListFunc, CvANumExtraChildren NumExtraChildrenFunc, CvAGetExtraChild GetExtraChildFunc, CvABegin InitializeFunc, CvAEnd UninitializeFunc, const void* pData)
 {
 	int iI, iJ;
 
-	DeInit(); // free old memory just in case
+	DeInit();	// free old memory just in case
 
 	udIsPathDest = IsPathDestFunc;
 	udDestValid = DestValidFunc;
@@ -179,13 +175,13 @@ void CvAStar::Initialize(int iColumns, int iRows, bool bWrapX, bool bWrapY, CvAP
 	m_pBest = NULL;
 	m_pStackHead = NULL;
 
-	m_ppaaNodes = reinterpret_cast<CvAStarNode **>(FMALLOCALIGNED(sizeof(CvAStarNode *) * m_iColumns, 64, c_eCiv5GameplayDLL, 0));
-	for (iI = 0; iI < m_iColumns; iI++)
+	m_ppaaNodes = reinterpret_cast<CvAStarNode**>(FMALLOCALIGNED(sizeof(CvAStarNode*)*m_iColumns, 64, c_eCiv5GameplayDLL, 0));
+	for(iI = 0; iI < m_iColumns; iI++)
 	{
-		m_ppaaNodes[iI] = reinterpret_cast<CvAStarNode *>(FMALLOCALIGNED(sizeof(CvAStarNode) * m_iRows, 64, c_eCiv5GameplayDLL, 0));
-		for (iJ = 0; iJ < m_iRows; iJ++)
+		m_ppaaNodes[iI] = reinterpret_cast<CvAStarNode*>(FMALLOCALIGNED(sizeof(CvAStarNode)*m_iRows, 64, c_eCiv5GameplayDLL, 0));
+		for(iJ = 0; iJ < m_iRows; iJ++)
 		{
-			new (&m_ppaaNodes[iI][iJ]) CvAStarNode();
+			new(&m_ppaaNodes[iI][iJ]) CvAStarNode();
 			m_ppaaNodes[iI][iJ].m_iX = iI;
 			m_ppaaNodes[iI][iJ].m_iY = iJ;
 		}
@@ -196,14 +192,14 @@ void CvAStar::Initialize(int iColumns, int iRows, bool bWrapX, bool bWrapY, CvAP
 /// Generates a path from iXstart,iYstart to iXdest,iYdest
 bool CvAStar::GeneratePath(int iXstart, int iYstart, int iXdest, int iYdest, int iInfo, bool bReuse)
 {
-	CvAStarNode *temp;
+	CvAStarNode* temp;
 	int retval;
 
-	const CvGame &game = GC.getGame();
+	const CvGame& game = GC.getGame();
 	bool isMultiplayer = game.isNetworkMultiPlayer();
 	bool discardCacheForMPGame = isMultiplayer && !m_bIsMPCacheSafe;
 
-	if (m_bForceReset || (m_iXstart != iXstart) || (m_iYstart != iYstart) || (m_iInfo != iInfo) || discardCacheForMPGame)
+	if(m_bForceReset || (m_iXstart != iXstart) || (m_iYstart != iYstart) || (m_iInfo != iInfo) || discardCacheForMPGame)
 		bReuse = false;
 
 	m_iXdest = iXdest;
@@ -215,7 +211,7 @@ bool CvAStar::GeneratePath(int iXstart, int iYstart, int iXdest, int iYdest, int
 	if (udInitializeFunc)
 		udInitializeFunc(m_pData, this);
 
-	if (!isValid(iXstart, iYstart))
+	if(!isValid(iXstart, iYstart))
 	{
 		if (udUninitializeFunc)
 			udUninitializeFunc(m_pData, this);
@@ -224,12 +220,12 @@ bool CvAStar::GeneratePath(int iXstart, int iYstart, int iXdest, int iYdest, int
 
 	PREFETCH_FASTAR_NODE(&(m_ppaaNodes[iXdest][iYdest]));
 
-	if (!bReuse)
+	if(!bReuse)
 	{
 		// XXX should we just be doing a memset here?
-		if (m_pOpen)
+		if(m_pOpen)
 		{
-			while (m_pOpen)
+			while(m_pOpen)
 			{
 				temp = m_pOpen->m_pNext;
 				m_pOpen->clear();
@@ -237,9 +233,9 @@ bool CvAStar::GeneratePath(int iXstart, int iYstart, int iXdest, int iYdest, int
 			}
 		}
 
-		if (m_pClosed)
+		if(m_pClosed)
 		{
-			while (m_pClosed)
+			while(m_pClosed)
 			{
 				temp = m_pClosed->m_pNext;
 				m_pClosed->clear();
@@ -257,7 +253,7 @@ bool CvAStar::GeneratePath(int iXstart, int iYstart, int iXdest, int iYdest, int
 		temp = &(m_ppaaNodes[iXstart][iYstart]);
 
 		temp->m_iKnownCost = 0;
-		if (udHeuristic == NULL)
+		if(udHeuristic == NULL)
 		{
 			temp->m_iHeuristicCost = 0;
 		}
@@ -275,9 +271,9 @@ bool CvAStar::GeneratePath(int iXstart, int iYstart, int iXdest, int iYdest, int
 		udFunc(udNotifyChild, NULL, temp, ASNC_INITIALADD, m_pData);
 	}
 
-	if (udDestValid != NULL)
+	if(udDestValid != NULL)
 	{
-		if (!udDestValid(iXdest, iYdest, m_pData, this))
+		if(!udDestValid(iXdest, iYdest, m_pData, this))
 		{
 			if (udUninitializeFunc)
 				udUninitializeFunc(m_pData, this);
@@ -285,11 +281,11 @@ bool CvAStar::GeneratePath(int iXstart, int iYstart, int iXdest, int iYdest, int
 		}
 	}
 
-	if (isValid(m_iXdest, m_iYdest))
+	if(isValid(m_iXdest, m_iYdest))
 	{
 		temp = &(m_ppaaNodes[m_iXdest][m_iYdest]);
 
-		if (temp->m_eCvAStarListType == CVASTARLIST_CLOSED)
+		if(temp->m_eCvAStarListType == CVASTARLIST_CLOSED)
 		{
 			m_pBest = temp;
 			if (udUninitializeFunc)
@@ -300,12 +296,12 @@ bool CvAStar::GeneratePath(int iXstart, int iYstart, int iXdest, int iYdest, int
 
 	retval = 0;
 
-	while (retval == 0)
+	while(retval == 0)
 	{
 		retval = Step();
 	}
 
-	if (retval == -1)
+	if(retval == -1)
 	{
 		assert(m_pBest == NULL);
 		if (udUninitializeFunc)
@@ -322,17 +318,17 @@ bool CvAStar::GeneratePath(int iXstart, int iYstart, int iXdest, int iYdest, int
 /// Takes one step in the algorithm
 int CvAStar::Step()
 {
-	if ((m_pBest = GetBest()) == NULL)
+	if((m_pBest = GetBest()) == NULL)
 	{
 		return -1;
 	}
 
 	CreateChildren(m_pBest); // needs to be done, even on the last node, to allow for re-use...
 
-	if (m_pBest == NULL) // There seems to be a case were this will come back NULL.
+	if (m_pBest == NULL)	// There seems to be a case were this will come back NULL.
 		return -1;
 
-	if (IsPathDest(m_pBest->m_iX, m_pBest->m_iY))
+	if(IsPathDest(m_pBest->m_iX, m_pBest->m_iY))
 	{
 		return 1;
 	}
@@ -342,11 +338,11 @@ int CvAStar::Step()
 
 //	--------------------------------------------------------------------------------
 /// Returns best node
-CvAStarNode *CvAStar::GetBest()
+CvAStarNode* CvAStar::GetBest()
 {
-	CvAStarNode *temp;
+	CvAStarNode* temp;
 
-	if (!m_pOpen)
+	if(!m_pOpen)
 	{
 		return NULL;
 	}
@@ -354,7 +350,7 @@ CvAStarNode *CvAStar::GetBest()
 	temp = m_pOpen;
 
 	m_pOpen = temp->m_pNext;
-	if (m_pOpen != NULL)
+	if(m_pOpen != NULL)
 	{
 		m_pOpen->m_pPrev = NULL;
 	}
@@ -368,7 +364,7 @@ CvAStarNode *CvAStar::GetBest()
 	temp->m_eCvAStarListType = CVASTARLIST_CLOSED;
 
 	temp->m_pNext = m_pClosed;
-	if (m_pClosed != NULL)
+	if(m_pClosed != NULL)
 	{
 		m_pClosed->m_pPrev = temp;
 	}
@@ -381,63 +377,49 @@ CvAStarNode *CvAStar::GetBest()
 
 //	--------------------------------------------------------------------------------
 /// Creates children for the node
-void CvAStar::CreateChildren(CvAStarNode *node)
+void CvAStar::CreateChildren(CvAStarNode* node)
 {
-	CvAStarNode *check;
+	CvAStarNode* check;
 	int range = 6;
 	int x, y;
 	int i;
 
-	static int s_CvAStarChildHexX[6] = {
-		0,
-		1,
-		1,
-		0,
-		-1,
-		-1,
-	};
-	static int s_CvAStarChildHexY[6] = {
-		1,
-		0,
-		-1,
-		-1,
-		0,
-		1,
-	};
+	static int s_CvAStarChildHexX[6] = { 0, 1,  1,  0, -1, -1, };
+	static int s_CvAStarChildHexY[6] = { 1, 0, -1, -1,  0,  1, };
 
-	for (i = 0; i < range; i++)
+	for(i = 0; i < range; i++)
 	{
-		x = node->m_iX - ((node->m_iY >= 0) ? (node->m_iY >> 1) : ((node->m_iY - 1) / 2));
+		x = node->m_iX - ((node->m_iY >= 0) ? (node->m_iY>>1) : ((node->m_iY - 1)/2));
 		x += s_CvAStarChildHexX[i];
 		y = yRange(node->m_iY + s_CvAStarChildHexY[i]);
-		x += ((y >= 0) ? (y >> 1) : ((y - 1) / 2));
+		x += ((y >= 0) ? (y>>1) : ((y - 1)/2));
 		x = xRange(x);
 
 		PREFETCH_FASTAR_NODE(&(m_ppaaNodes[x][y]));
-		if (isValid(x, y))
+		if(isValid(x, y))
 		{
 			check = &(m_ppaaNodes[x][y]);
 
-			if (udFunc(udValid, node, check, 0, m_pData))
+			if(udFunc(udValid, node, check, 0, m_pData))
 			{
 				LinkChild(node, check);
 			}
 		}
 	}
 
-	if (udNumExtraChildrenFunc && udGetExtraChildFunc)
+	if(udNumExtraChildrenFunc && udGetExtraChildFunc)
 	{
 		int iExtraChildren = udNumExtraChildrenFunc(node, this);
-		for (int i = 0; i < iExtraChildren; i++)
+		for(int i = 0; i < iExtraChildren; i++)
 		{
 			udGetExtraChildFunc(node, i, x, y, this);
 			PREFETCH_FASTAR_NODE(&(m_ppaaNodes[x][y]));
 
-			if (isValid(x, y))
+			if(isValid(x, y))
 			{
 				check = &(m_ppaaNodes[x][y]);
 
-				if (udFunc(udValid, node, check, 0, m_pData))
+				if(udFunc(udValid, node, check, 0, m_pData))
 				{
 					LinkChild(node, check);
 				}
@@ -448,18 +430,18 @@ void CvAStar::CreateChildren(CvAStarNode *node)
 
 //	--------------------------------------------------------------------------------
 /// Link in a child
-void CvAStar::LinkChild(CvAStarNode *node, CvAStarNode *check)
+void CvAStar::LinkChild(CvAStarNode* node, CvAStarNode* check)
 {
 	int iKnownCost;
 
 	iKnownCost = node->m_iKnownCost + udFunc(udCost, node, check, 0, m_pData);
 
-	if (check->m_eCvAStarListType == CVASTARLIST_OPEN)
+	if(check->m_eCvAStarListType == CVASTARLIST_OPEN)
 	{
 		node->m_apChildren.push_back(check);
 		node->m_iNumChildren++;
 
-		if (iKnownCost < check->m_iKnownCost)
+		if(iKnownCost < check->m_iKnownCost)
 		{
 			FAssert(node->m_pParent != check);
 
@@ -471,12 +453,12 @@ void CvAStar::LinkChild(CvAStarNode *node, CvAStarNode *check)
 			udFunc(udNotifyChild, node, check, ASNC_OPENADD_UP, m_pData);
 		}
 	}
-	else if (check->m_eCvAStarListType == CVASTARLIST_CLOSED)
+	else if(check->m_eCvAStarListType == CVASTARLIST_CLOSED)
 	{
 		node->m_apChildren.push_back(check);
 		node->m_iNumChildren++;
 
-		if (iKnownCost < check->m_iKnownCost)
+		if(iKnownCost < check->m_iKnownCost)
 		{
 			FAssert(node->m_pParent != check);
 			check->m_pParent = node;
@@ -493,7 +475,7 @@ void CvAStar::LinkChild(CvAStarNode *node, CvAStarNode *check)
 		FAssert(node->m_pParent != check);
 		check->m_pParent = node;
 		check->m_iKnownCost = iKnownCost;
-		if (udHeuristic == NULL)
+		if(udHeuristic == NULL)
 		{
 			check->m_iHeuristicCost = 0;
 		}
@@ -514,13 +496,13 @@ void CvAStar::LinkChild(CvAStarNode *node, CvAStarNode *check)
 
 //	--------------------------------------------------------------------------------
 /// Add node to open list
-void CvAStar::AddToOpen(CvAStarNode *addnode)
+void CvAStar::AddToOpen(CvAStarNode* addnode)
 {
-	CvAStarNode *node;
+	CvAStarNode* node;
 
 	addnode->m_eCvAStarListType = CVASTARLIST_OPEN;
 
-	if (!m_pOpen)
+	if(!m_pOpen)
 	{
 		m_pOpen = addnode;
 		m_pOpenTail = addnode;
@@ -532,7 +514,7 @@ void CvAStar::AddToOpen(CvAStarNode *addnode)
 		return;
 	}
 
-	if (addnode->m_iTotalCost <= m_pOpen->m_iTotalCost)
+	if(addnode->m_iTotalCost <= m_pOpen->m_iTotalCost)
 	{
 		addnode->m_pNext = m_pOpen;
 		m_pOpen->m_pPrev = addnode;
@@ -540,7 +522,7 @@ void CvAStar::AddToOpen(CvAStarNode *addnode)
 
 		udFunc(udNotifyList, m_pOpen->m_pNext, m_pOpen, ASNL_STARTOPEN, m_pData);
 	}
-	else if (addnode->m_iTotalCost >= m_pOpenTail->m_iTotalCost)
+	else if(addnode->m_iTotalCost >= m_pOpenTail->m_iTotalCost)
 	{
 		addnode->m_pPrev = m_pOpenTail;
 		m_pOpenTail->m_pNext = addnode;
@@ -548,30 +530,30 @@ void CvAStar::AddToOpen(CvAStarNode *addnode)
 
 		udFunc(udNotifyList, addnode->m_pPrev, addnode, ASNL_ADDOPEN, m_pData);
 	}
-	else if (abs(addnode->m_iTotalCost - m_pOpenTail->m_iTotalCost) < abs(addnode->m_iTotalCost - m_pOpen->m_iTotalCost)) //(addnode->m_iTotalCost > m_iOpenListAverage) // let's start at the end and work forwards
+	else if(abs(addnode->m_iTotalCost-m_pOpenTail->m_iTotalCost) < abs(addnode->m_iTotalCost-m_pOpen->m_iTotalCost))  //(addnode->m_iTotalCost > m_iOpenListAverage) // let's start at the end and work forwards
 	{
-		CvAStarNode *next;
+		CvAStarNode* next;
 		node = m_pOpenTail;
 		next = NULL;
 
-		while (node)
+		while(node)
 		{
-			if (addnode->m_iTotalCost < node->m_iTotalCost)
+			if(addnode->m_iTotalCost < node->m_iTotalCost)
 			{
 				next = node;
 				node = node->m_pPrev;
 			}
 			else
 			{
-				if (next)
+				if(next)
 				{
 					next->m_pPrev = addnode;
 					addnode->m_pNext = next;
 					addnode->m_pPrev = node;
 					node->m_pNext = addnode;
-					if (addnode->m_pNext == NULL)
+					if(node->m_pNext == NULL)
 					{
-						m_pOpenTail = addnode;
+						m_pOpenTail = node;
 					}
 
 					udFunc(udNotifyList, addnode->m_pPrev, addnode, ASNL_ADDOPEN, m_pData);
@@ -598,28 +580,28 @@ void CvAStar::AddToOpen(CvAStarNode *addnode)
 	}
 	else // let's start at the beginning as it should be closer
 	{
-		CvAStarNode *prev;
+		CvAStarNode* prev;
 		node = m_pOpen;
 		prev = NULL;
 
-		while (node)
+		while(node)
 		{
-			if (addnode->m_iTotalCost > node->m_iTotalCost)
+			if(addnode->m_iTotalCost > node->m_iTotalCost)
 			{
 				prev = node;
 				node = node->m_pNext;
 			}
 			else
 			{
-				if (prev)
+				if(prev)
 				{
 					prev->m_pNext = addnode;
 					addnode->m_pPrev = prev;
 					addnode->m_pNext = node;
 					node->m_pPrev = addnode;
-					if (addnode->m_pNext == NULL)
+					if(node->m_pNext == NULL)
 					{
-						m_pOpenTail = addnode;
+						m_pOpenTail = node;
 					}
 
 					udFunc(udNotifyList, prev, addnode, ASNL_ADDOPEN, m_pData);
@@ -648,17 +630,17 @@ void CvAStar::AddToOpen(CvAStarNode *addnode)
 
 //	--------------------------------------------------------------------------------
 /// Connect in a node
-void CvAStar::UpdateOpenNode(CvAStarNode *node)
+void CvAStar::UpdateOpenNode(CvAStarNode* node)
 {
-	CvAStarNode *temp;
+	CvAStarNode* temp;
 
 	FAssert(node->m_eCvAStarListType == CVASTARLIST_OPEN);
 
-	if ((node->m_pPrev != NULL) && (node->m_iTotalCost < node->m_pPrev->m_iTotalCost))
+	if((node->m_pPrev != NULL) && (node->m_iTotalCost < node->m_pPrev->m_iTotalCost))
 	{
 		// have node free float for now
 		node->m_pPrev->m_pNext = node->m_pNext;
-		if (node->m_pNext)
+		if(node->m_pNext)
 		{
 			node->m_pNext->m_pPrev = node->m_pPrev;
 		}
@@ -668,22 +650,18 @@ void CvAStar::UpdateOpenNode(CvAStarNode *node)
 		}
 		// scoot down the list till we find where node goes (without connecting up as we go)
 		temp = node->m_pPrev;
-		while ((temp != NULL) && (node->m_iTotalCost < temp->m_iTotalCost))
+		while((temp != NULL) && (node->m_iTotalCost < temp->m_iTotalCost))
 		{
 			temp = temp->m_pPrev;
 		}
 		// connect node up
-		if (temp != NULL)
+		if(temp != NULL)
 		{
 			node->m_pNext = temp->m_pNext;
 			node->m_pPrev = temp;
-			if (temp->m_pNext)
+			if(temp->m_pNext)
 			{
 				temp->m_pNext->m_pPrev = node;
-			}
-			else
-			{
-				m_pOpenTail = node;
 			}
 			temp->m_pNext = node;
 		}
@@ -691,7 +669,7 @@ void CvAStar::UpdateOpenNode(CvAStarNode *node)
 		{
 			node->m_pNext = m_pOpen;
 			node->m_pPrev = NULL;
-			if (node->m_pNext)
+			if(node->m_pNext)
 			{
 				node->m_pNext->m_pPrev = node;
 			}
@@ -702,10 +680,10 @@ void CvAStar::UpdateOpenNode(CvAStarNode *node)
 
 //	--------------------------------------------------------------------------------
 /// Refresh parent node (after linking in a child)
-void CvAStar::UpdateParents(CvAStarNode *node)
+void CvAStar::UpdateParents(CvAStarNode* node)
 {
-	CvAStarNode *kid;
-	CvAStarNode *parent;
+	CvAStarNode* kid;
+	CvAStarNode* parent;
 	int iKnownCost;
 	int iNumChildren;
 	int i;
@@ -714,23 +692,23 @@ void CvAStar::UpdateParents(CvAStarNode *node)
 
 	parent = node;
 
-	while (parent != NULL)
+	while(parent != NULL)
 	{
 		iNumChildren = parent->m_iNumChildren;
 
-		for (i = 0; i < iNumChildren; i++)
+		for(i = 0; i < iNumChildren; i++)
 		{
 			kid = parent->m_apChildren[i];
 
 			iKnownCost = (parent->m_iKnownCost + udFunc(udCost, parent, kid, 0, m_pData));
 
-			if (iKnownCost < kid->m_iKnownCost)
+			if(iKnownCost < kid->m_iKnownCost)
 			{
 				kid->m_iKnownCost = iKnownCost;
 				kid->m_iTotalCost = kid->m_iKnownCost + kid->m_iHeuristicCost;
 				FAssert(parent->m_pParent != kid);
 				kid->m_pParent = parent;
-				if (kid->m_eCvAStarListType == CVASTARLIST_OPEN)
+				if(kid->m_eCvAStarListType == CVASTARLIST_OPEN)
 				{
 					UpdateOpenNode(kid);
 				}
@@ -746,14 +724,14 @@ void CvAStar::UpdateParents(CvAStarNode *node)
 
 //	--------------------------------------------------------------------------------
 /// Push a node on the stack
-void CvAStar::Push(CvAStarNode *node)
+void CvAStar::Push(CvAStarNode* node)
 {
-	if (node->m_bOnStack)
+	if(node->m_bOnStack)
 	{
 		return;
 	}
 
-	if (m_pStackHead == NULL)
+	if(m_pStackHead == NULL)
 	{
 		m_pStackHead = &(m_ppaaNodes[node->m_iX][node->m_iY]);
 	}
@@ -769,11 +747,11 @@ void CvAStar::Push(CvAStarNode *node)
 
 //	--------------------------------------------------------------------------------
 /// Pop a node from the stack
-CvAStarNode *CvAStar::Pop()
+CvAStarNode* CvAStar::Pop()
 {
-	CvAStarNode *node;
+	CvAStarNode* node;
 
-	if (m_pStackHead == NULL)
+	if(m_pStackHead == NULL)
 	{
 		return NULL;
 	}
@@ -787,63 +765,45 @@ CvAStarNode *CvAStar::Pop()
 	return node;
 }
 
-// C-STYLE NON-MEMBER FUNCTIONS
+//C-STYLE NON-MEMBER FUNCTIONS
 
 // A structure holding some unit values that are invariant during a path plan operation
 struct UnitPathCacheData
 {
 	int m_aBaseMoves[NUM_DOMAIN_TYPES];
 	int m_iMaxMoves;
-	int m_iUnitX;
-	int m_iUnitY;
-	int m_iArmyID;
 	PlayerTypes m_ePlayerID;
 	TeamTypes m_eTeamID;
 	DomainTypes m_eDomainType;
 
-	uint m_bIsHuman : 1;
-	uint m_bIsAutomated : 1;
-	uint m_bIsImmobile : 1;
-	uint m_bIsNoRevealMap : 1;
-	uint m_bCanEverEmbark : 1;
-	uint m_bIsEmbarked : 1;
-	uint m_bCanAttack : 1;
-	uint m_bIsCombatUnit : 1;
-	uint m_bNoDefensiveBonus : 1;
-	uint m_bIsRiverCrossingNoPenalty : 1;
-	uint m_bCanMoveAllTerrain : 1;
-	uint m_bIsHoveringUnit : 1;
-	uint m_bHasUnwelcomeEvangelist : 1;
+	bool m_bIsHuman;
+	bool m_bIsAutomated;
+	bool m_bIsImmobile;
+	bool m_bIsNoRevealMap;
+	bool m_bCanEverEmbark;
+	bool m_bIsEmbarked;
+	bool m_bCanAttack;
 
 	inline int baseMoves(DomainTypes eType) const { return m_aBaseMoves[eType]; }
 	inline int maxMoves() const { return m_iMaxMoves; }
-	inline int getX() const { return m_iUnitX; }
-	inline int getY() const { return m_iUnitY; }
-	inline int getArmyID() const { return m_iArmyID; }
 	inline PlayerTypes getOwner() const { return m_ePlayerID; }
 	inline TeamTypes getTeam() const { return m_eTeamID; }
 	inline DomainTypes getDomainType() const { return m_eDomainType; }
-	inline bool isHuman() const { return m_bIsHuman != 0; }
-	inline bool IsAutomated() const { return m_bIsAutomated != 0; }
-	inline bool IsImmobile() const { return m_bIsImmobile != 0; }
-	inline bool isNoRevealMap() const { return m_bIsNoRevealMap != 0; }
-	inline bool CanEverEmbark() const { return m_bCanEverEmbark != 0; }
-	inline bool isEmbarked() const { return m_bIsEmbarked != 0; }
-	inline bool IsCanAttack() const { return m_bCanAttack != 0; }
-	inline bool IsCombatUnit() const { return m_bIsCombatUnit != 0; }
-	inline bool noDefensiveBonus() const { return m_bNoDefensiveBonus != 0; }
-	inline bool isRiverCrossingNoPenalty() const { return m_bIsRiverCrossingNoPenalty != 0; }
-	inline bool canMoveAllTerrain() const { return m_bCanMoveAllTerrain != 0; }
-	inline bool IsHoveringUnit() const { return m_bIsHoveringUnit != 0; }
-	inline bool isUnwelcomeEvangelist() const { return m_bHasUnwelcomeEvangelist != 0; }
+	inline bool isHuman() const { return m_bIsHuman; }
+	inline bool IsAutomated() const { return m_bIsAutomated; }
+	inline bool IsImmobile() const { return m_bIsImmobile; }
+	inline bool isNoRevealMap() const { return m_bIsNoRevealMap; }
+	inline bool CanEverEmbark() const { return m_bCanEverEmbark; }
+	inline bool isEmbarked() const { return m_bIsEmbarked; }
+	inline bool IsCanAttack() const { return m_bCanAttack; }
 };
 
 //	--------------------------------------------------------------------------------
-void UnitPathInitialize(const void *pointer, CvAStar *finder)
+void UnitPathInitialize(const void* pointer, CvAStar* finder)
 {
-	CvUnit *pUnit = ((CvUnit *)pointer);
+	CvUnit* pUnit = ((CvUnit*)pointer);
 
-	UnitPathCacheData *pCacheData = reinterpret_cast<UnitPathCacheData *>(finder->GetScratchBuffer());
+	UnitPathCacheData* pCacheData = reinterpret_cast<UnitPathCacheData*>(finder->GetScratchBuffer());
 
 	for (int i = 0; i < NUM_DOMAIN_TYPES; ++i)
 	{
@@ -851,37 +811,29 @@ void UnitPathInitialize(const void *pointer, CvAStar *finder)
 	}
 
 	pCacheData->m_iMaxMoves = pUnit->maxMoves();
-	pCacheData->m_iUnitX = pUnit->getX();
-	pCacheData->m_iUnitY = pUnit->getY();
-	pCacheData->m_iArmyID = pUnit->getArmyID();
 
 	pCacheData->m_ePlayerID = pUnit->getOwner();
 	pCacheData->m_eTeamID = pUnit->getTeam();
 	pCacheData->m_eDomainType = pUnit->getDomainType();
-	pCacheData->m_bIsHuman = pUnit->isHuman() ? 1 : 0;
-	pCacheData->m_bIsAutomated = pUnit->IsAutomated() ? 1 : 0;
-	pCacheData->m_bIsImmobile = pUnit->IsImmobile() ? 1 : 0;
-	pCacheData->m_bIsNoRevealMap = pUnit->isNoRevealMap() ? 1 : 0;
-	pCacheData->m_bCanEverEmbark = pUnit->CanEverEmbark() ? 1 : 0;
-	pCacheData->m_bIsEmbarked = pUnit->isEmbarked() ? 1 : 0;
-	pCacheData->m_bCanAttack = pUnit->IsCanAttack() ? 1 : 0;
-	pCacheData->m_bIsCombatUnit = pUnit->IsCombatUnit() ? 1 : 0;
-	pCacheData->m_bNoDefensiveBonus = pUnit->noDefensiveBonus() ? 1 : 0;
-	pCacheData->m_bIsRiverCrossingNoPenalty = pUnit->isRiverCrossingNoPenalty() ? 1 : 0;
-	pCacheData->m_bCanMoveAllTerrain = pUnit->canMoveAllTerrain() ? 1 : 0;
-	pCacheData->m_bIsHoveringUnit = pUnit->IsHoveringUnit() ? 1 : 0;
-	pCacheData->m_bHasUnwelcomeEvangelist = pUnit->isHasPromotion((PromotionTypes)GC.getPROMOTION_UNWELCOME_EVANGELIST()) ? 1 : 0;
+	pCacheData->m_bIsHuman = pUnit->isHuman();
+	pCacheData->m_bIsAutomated = pUnit->IsAutomated();
+	pCacheData->m_bIsImmobile = pUnit->IsImmobile();
+	pCacheData->m_bIsNoRevealMap = pUnit->isNoRevealMap();
+	pCacheData->m_bCanEverEmbark = pUnit->CanEverEmbark();
+	pCacheData->m_bIsEmbarked = pUnit->isEmbarked();
+	pCacheData->m_bCanAttack = pUnit->IsCanAttack();
 }
 
 //	--------------------------------------------------------------------------------
-void UnitPathUninitialize(const void *pointer, CvAStar *finder)
+void UnitPathUninitialize(const void* pointer, CvAStar* finder)
 {
+
 }
 
 //	--------------------------------------------------------------------------------
-int PathDest(int iToX, int iToY, const void *pointer, CvAStar *finder)
+int PathDest(int iToX, int iToY, const void* pointer, CvAStar* finder)
 {
-	if (iToX == finder->GetDestX() && iToY == finder->GetDestY())
+	if(iToX == finder->GetDestX() && iToY == finder->GetDestY())
 	{
 		return true;
 	}
@@ -891,34 +843,35 @@ int PathDest(int iToX, int iToY, const void *pointer, CvAStar *finder)
 	}
 }
 
+
 //	--------------------------------------------------------------------------------
 /// Standard path finder - is this end point for the path valid?
-int PathDestValid(int iToX, int iToY, const void *pointer, CvAStar *finder)
+int PathDestValid(int iToX, int iToY, const void* pointer, CvAStar* finder)
 {
-	CvUnit *pUnit;
-	CvPlot *pToPlot;
+	CvUnit* pUnit;
+	CvPlot* pToPlot;
 	bool bAIControl;
 
 	pToPlot = GC.getMap().plotCheckInvalid(iToX, iToY);
 	FAssert(pToPlot != NULL);
 
-	pUnit = ((CvUnit *)pointer);
-	const UnitPathCacheData *pCacheData = reinterpret_cast<const UnitPathCacheData *>(finder->GetScratchBuffer());
+	pUnit = ((CvUnit*)pointer);
+	const UnitPathCacheData* pCacheData = reinterpret_cast<const UnitPathCacheData*>(finder->GetScratchBuffer());
 
-	if (pToPlot == NULL || pUnit == NULL)
+	if(pToPlot == NULL || pUnit == NULL)
 		return FALSE;
 
-	if (pUnit->plot() == pToPlot)
+	if(pUnit->plot() == pToPlot)
 	{
 		return TRUE;
 	}
 
-	if (pToPlot->isMountain() && (!pCacheData->isHuman() || pCacheData->IsAutomated()))
+	if(pToPlot->isMountain() && (!pCacheData->isHuman() || pCacheData->IsAutomated()))
 	{
 		return FALSE;
 	}
 
-	if (pCacheData->IsImmobile())
+	if(pCacheData->IsImmobile())
 	{
 		return FALSE;
 	}
@@ -930,25 +883,25 @@ int PathDestValid(int iToX, int iToY, const void *pointer, CvAStar *finder)
 
 	bAIControl = pCacheData->IsAutomated();
 
-	if (bAIControl)
+	if(bAIControl)
 	{
-		if (!(finder->GetInfo() & MOVE_UNITS_IGNORE_DANGER))
+		if(!(finder->GetInfo() & MOVE_UNITS_IGNORE_DANGER))
 		{
-			if (!pUnit->IsCombatUnit() || pUnit->getArmyID() == FFreeList::INVALID_INDEX)
+			if(!pUnit->IsCombatUnit() || pUnit->getArmyID() == FFreeList::INVALID_INDEX)
 			{
-				if (GET_PLAYER(pUnit->getOwner()).GetPlotDanger(*pToPlot) > 0)
+				if(GET_PLAYER(pUnit->getOwner()).GetPlotDanger(*pToPlot) > 0)
 				{
 					return FALSE;
 				}
 			}
 		}
 
-		if (pCacheData->getDomainType() == DOMAIN_LAND)
+		if(pCacheData->getDomainType() == DOMAIN_LAND)
 		{
 			int iGroupAreaID = pUnit->area()->GetID();
-			if (pToPlot->getArea() != iGroupAreaID)
+			if(pToPlot->getArea() != iGroupAreaID)
 			{
-				if (!(pToPlot->isAdjacentToArea(iGroupAreaID)) && !pUnit->CanEverEmbark())
+				if(!(pToPlot->isAdjacentToArea(iGroupAreaID)) && !pUnit->CanEverEmbark())
 				{
 					return FALSE;
 				}
@@ -958,52 +911,53 @@ int PathDestValid(int iToX, int iToY, const void *pointer, CvAStar *finder)
 
 	TeamTypes eTeam = pCacheData->getTeam();
 	bool bToPlotRevealed = pToPlot->isRevealed(eTeam);
-	if (!bToPlotRevealed)
+	if(!bToPlotRevealed)
 	{
-		if (pCacheData->isNoRevealMap())
+		if(pCacheData->isNoRevealMap())
 		{
 			return FALSE;
 		}
 	}
 
 #if defined(MOD_GLOBAL_BREAK_CIVILIAN_RESTRICTIONS)
-	if (bToPlotRevealed && (!MOD_GLOBAL_BREAK_CIVILIAN_RESTRICTIONS || pUnit->IsCombatUnit()))
+	if(bToPlotRevealed && (!MOD_GLOBAL_BREAK_CIVILIAN_RESTRICTIONS || pUnit->IsCombatUnit()))
 #else
-	if (bToPlotRevealed)
+	if(bToPlotRevealed)
 #endif
 	{
-		CvCity *pCity = pToPlot->getPlotCity();
-		if (pCity)
+		CvCity* pCity = pToPlot->getPlotCity();
+		if(pCity)
 		{
-			if (pCacheData->getOwner() != pCity->getOwner() && !GET_TEAM(eTeam).isAtWar(pCity->getTeam()) && !(finder->GetInfo() & MOVE_IGNORE_STACKING))
+			if(pCacheData->getOwner() != pCity->getOwner() && !GET_TEAM(eTeam).isAtWar(pCity->getTeam()) && !(finder->GetInfo() & MOVE_IGNORE_STACKING))
 			{
 				return FALSE;
 			}
 		}
 	}
 
-	if (bAIControl || bToPlotRevealed)
+	if(bAIControl || bToPlotRevealed)
 	{
 		// assume that we can change our embarking state
 		byte bMoveFlags = CvUnit::MOVEFLAG_DESTINATION | CvUnit::MOVEFLAG_PRETEND_CORRECT_EMBARK_STATE;
 
-		if ((pUnit->IsDeclareWar() || (finder->GetInfo() & MOVE_DECLARE_WAR)))
+		if((pUnit->IsDeclareWar() || (finder->GetInfo() & MOVE_DECLARE_WAR)))
 		{
 			bMoveFlags |= CvUnit::MOVEFLAG_ATTACK;
 		}
 
-		if (finder->GetInfo() & MOVE_IGNORE_STACKING)
+		if(finder->GetInfo() & MOVE_IGNORE_STACKING)
 		{
 			bMoveFlags |= CvUnit::MOVEFLAG_IGNORE_STACKING;
 		}
 
-		if (!(pUnit->canMoveOrAttackInto(*pToPlot, bMoveFlags)))
+		if(!(pUnit->canMoveOrAttackInto(*pToPlot, bMoveFlags)))
 		{
 			return FALSE;
 		}
 	}
 	return TRUE;
 }
+
 
 //	--------------------------------------------------------------------------------
 /// Standard path finder - determine heuristic cost
@@ -1014,35 +968,30 @@ int PathHeuristic(int iFromX, int iFromY, int iToX, int iToY)
 
 //	--------------------------------------------------------------------------------
 /// Standard path finder - compute cost of a path
-int PathCost(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int PathCost(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
-	CvMap &kMap = GC.getMap();
-	const int iFromPlotX = parent->m_iX;
-	const int iFromPlotY = parent->m_iY;
-	CvPlot *pFromPlot = kMap.plotUnchecked(iFromPlotX, iFromPlotY);
+	CvMap& kMap = GC.getMap();
+	int iFromPlotX = parent->m_iX;
+	int iFromPlotY = parent->m_iY;
+	CvPlot* pFromPlot = kMap.plotUnchecked(iFromPlotX, iFromPlotY);
 
-	const int iToPlotX = node->m_iX;
-	const int iToPlotY = node->m_iY;
-	CvPlot *pToPlot = kMap.plotUnchecked(iToPlotX, iToPlotY);
+	int iToPlotX = node->m_iX;
+	int iToPlotY = node->m_iY;
+	CvPlot* pToPlot = kMap.plotUnchecked(iToPlotX, iToPlotY);
 
-	CvUnit *pUnit = ((CvUnit *)pointer);
-	const UnitPathCacheData *pCacheData = reinterpret_cast<const UnitPathCacheData *>(finder->GetScratchBuffer());
+	CvUnit* pUnit = ((CvUnit*)pointer);
+	const UnitPathCacheData* pCacheData = reinterpret_cast<const UnitPathCacheData*>(finder->GetScratchBuffer());
 
-	const DomainTypes eUnitDomain = pCacheData->getDomainType();
-	const int iFinderInfo = finder->GetInfo();
-	const int iMoveDenominator = GC.getMOVE_DENOMINATOR();
+	DomainTypes eUnitDomain = pCacheData->getDomainType();
 
 	CvAssertMsg(eUnitDomain != DOMAIN_AIR, "pUnit->getDomainType() is not expected to be equal with DOMAIN_AIR");
 
-	const bool bToPlotRawWater = pToPlot->isWater();
-	const bool bToPlotAllowsWalkWater = pToPlot->IsAllowsWalkWater();
+	bool bToPlotIsWater = pToPlot->isWater() && !pToPlot->IsAllowsWalkWater();
 #if defined(MOD_PATHFINDER_TERRAFIRMA)
-	const bool bToPlotIsWater = !pToPlot->isTerraFirma(pUnit) && !bToPlotAllowsWalkWater;
-#else
-	const bool bToPlotIsWater = bToPlotRawWater && !bToPlotAllowsWalkWater;
+	bToPlotIsWater = !pToPlot->isTerraFirma(pUnit) && !pToPlot->IsAllowsWalkWater();
 #endif
 	int iMax;
-	if (parent->m_iData1 > 0)
+	if(parent->m_iData1 > 0)
 	{
 		iMax = parent->m_iData1;
 	}
@@ -1053,21 +1002,20 @@ int PathCost(CvAStarNode *parent, CvAStarNode *node, int data, const void *point
 			// The movement would consume all moves, get the moves we will forfeit based on the source plot, rather than
 			// the destination plot.  This fixes issues where a land unit that has more movement points on water than on land
 			// would have a very high cost to move onto water if their first move of the turn was at the edge of the water.
-			iMax = pCacheData->baseMoves((pFromPlot->isWater() && !pFromPlot->IsAllowsWalkWater()) ? DOMAIN_SEA : DOMAIN_LAND) * iMoveDenominator;
+			iMax = pCacheData->baseMoves((pFromPlot->isWater() && !pFromPlot->IsAllowsWalkWater())?DOMAIN_SEA:DOMAIN_LAND) * GC.getMOVE_DENOMINATOR();
 		}
 		else
-			iMax = pCacheData->baseMoves(bToPlotIsWater ? DOMAIN_SEA : DOMAIN_LAND) * iMoveDenominator;
+			iMax = pCacheData->baseMoves(bToPlotIsWater?DOMAIN_SEA:DOMAIN_LAND) * GC.getMOVE_DENOMINATOR();
 	}
 
-	// Get the cost of moving to the new plot, passing in our max moves or the moves we have left, in case the movementCost
+	// Get the cost of moving to the new plot, passing in our max moves or the moves we have left, in case the movementCost 
 	// method wants to burn all our remaining moves.  This is needed because our remaining moves for this segment of the path
 	// may be larger or smaller than the baseMoves if some moves have already been used or if the starting domain (LAND/SEA)
 	// of the path segment is different from the destination plot.
-	int iCost = CvUnitMovement::MovementCost(pUnit, pFromPlot, pToPlot, pCacheData->baseMoves((bToPlotRawWater || pCacheData->isEmbarked()) ? DOMAIN_SEA : eUnitDomain), pCacheData->maxMoves(), iMax);
+	int iCost = CvUnitMovement::MovementCost(pUnit, pFromPlot, pToPlot, pCacheData->baseMoves((pToPlot->isWater() || pCacheData->isEmbarked())?DOMAIN_SEA:pCacheData->getDomainType()), pCacheData->maxMoves(), iMax);
 
-	const TeamTypes eUnitTeam = pCacheData->getTeam();
-	const bool bMaximizeExplore = (iFinderInfo & MOVE_MAXIMIZE_EXPLORE) != 0;
-	const bool bAIOrAutomated = !pCacheData->isHuman() || pCacheData->IsAutomated();
+	TeamTypes eUnitTeam = pCacheData->getTeam();
+	bool bMaximizeExplore = finder->GetInfo() & MOVE_MAXIMIZE_EXPLORE;
 
 	int iMovesLeft = iMax - iCost;
 	// Is the cost greater than our max?
@@ -1078,98 +1026,93 @@ int PathCost(CvAStarNode *parent, CvAStarNode *node, int data, const void *point
 		iMovesLeft = 0;
 	}
 
-	if (iMovesLeft == 0)
+	if(iMovesLeft == 0)
 	{
 		iCost = (PATH_MOVEMENT_WEIGHT * iCost);
 
 #if defined(MOD_PATHFINDER_TERRAFIRMA)
 		bool bFromTerraFirma = pFromPlot->isTerraFirma(pUnit);
-		if (eUnitDomain == DOMAIN_LAND && bFromTerraFirma && bToPlotIsWater && !pUnit->canEmbarkOnto(*pFromPlot, *pToPlot, true))
+		if(eUnitDomain == DOMAIN_LAND && bFromTerraFirma && bToPlotIsWater && !pUnit->canEmbarkOnto(*pFromPlot, *pToPlot, true))
 #else
-		if (eUnitDomain == DOMAIN_LAND && !pFromPlot->isWater() && bToPlotIsWater && !pUnit->canEmbarkOnto(*pFromPlot, *pToPlot, true))
+		if(eUnitDomain == DOMAIN_LAND && !pFromPlot->isWater() && bToPlotIsWater && !pUnit->canEmbarkOnto(*pFromPlot, *pToPlot, true))
 #endif
 		{
 			iCost += PATH_INCORRECT_EMBARKING_WEIGHT;
 		}
 
-		if (bMaximizeExplore)
+		if(bMaximizeExplore)
 		{
-			if (!pToPlot->isHills())
+			if(!pToPlot->isHills())
 			{
 				iCost += PATH_EXPLORE_NON_HILL_WEIGHT;
 			}
 		}
 
 		// Damage caused by features (mods)
-		const int iPathDamageWeight = GC.getPATH_DAMAGE_WEIGHT();
-		if (0 != iPathDamageWeight)
+		if(0 != GC.getPATH_DAMAGE_WEIGHT())
 		{
-			const FeatureTypes eFeature = pToPlot->getFeatureType();
-			if (eFeature != NO_FEATURE)
+			if(pToPlot->getFeatureType() != NO_FEATURE)
 			{
-				const int iMaxHitPoints = GC.getMAX_HIT_POINTS();
 #if defined(MOD_UNITS_MAX_HP)
-				// We don't have the specific unit, so we'll just use the generic MAX_HIT_POINTS value
+			// We don't have the specific unit, so we'll just use the generic MAX_HIT_POINTS value
 #endif
 #if defined(MOD_API_PLOT_BASED_DAMAGE)
-				if (MOD_API_PLOT_BASED_DAMAGE)
-				{
-					iCost += (iPathDamageWeight * std::max(0, pToPlot->getTurnDamage(pUnit->ignoreTerrainDamage(), pUnit->ignoreFeatureDamage(), pUnit->extraTerrainDamage(), pUnit->extraFeatureDamage()))) / iMaxHitPoints;
-				}
-				else
-				{
+				if (MOD_API_PLOT_BASED_DAMAGE) {
+					iCost += (GC.getPATH_DAMAGE_WEIGHT() * std::max(0, pToPlot->getTurnDamage(pUnit->ignoreTerrainDamage(), pUnit->ignoreFeatureDamage(), pUnit->extraTerrainDamage(), pUnit->extraFeatureDamage()))) / GC.getMAX_HIT_POINTS();
+				} else {
 #endif
-					iCost += (iPathDamageWeight * std::max(0, GC.getFeatureInfo(eFeature)->getTurnDamage())) / iMaxHitPoints;
+					iCost += (GC.getPATH_DAMAGE_WEIGHT() * std::max(0, GC.getFeatureInfo(pToPlot->getFeatureType())->getTurnDamage())) / GC.getMAX_HIT_POINTS();
 #if defined(MOD_API_PLOT_BASED_DAMAGE)
 				}
 #endif
 			}
 
-			const int iExtraMovePathCost = pToPlot->getExtraMovePathCost();
-			if (iExtraMovePathCost > 0)
+			if(pToPlot->getExtraMovePathCost() > 0)
 			{
-				iCost += (PATH_MOVEMENT_WEIGHT * iExtraMovePathCost);
+				iCost += (PATH_MOVEMENT_WEIGHT * pToPlot->getExtraMovePathCost());
 			}
 		}
 
 		// Penalty for stacking
-		if (!(iFinderInfo & MOVE_IGNORE_STACKING))
-		{
 #if defined(MOD_GLOBAL_STACKING_RULES)
-			const int iUnitLimit = pToPlot->getUnitLimit();
+		if(pToPlot->getUnitLimit() > 0 && !(finder->GetInfo() & MOVE_IGNORE_STACKING))
 #else
-			const int iUnitLimit = GC.getPLOT_UNIT_LIMIT();
+		if(GC.getPLOT_UNIT_LIMIT() > 0 && !(finder->GetInfo() & MOVE_IGNORE_STACKING))
 #endif
-			if (iUnitLimit > 0 && pToPlot->getNumFriendlyUnitsOfType(pUnit) >= iUnitLimit)
+		{
+			// Check to see if any units are present at this full-turn move plot... if the player can see what's there
+#if defined(MOD_GLOBAL_STACKING_RULES)
+			if(pToPlot->getNumFriendlyUnitsOfType(pUnit) >= pToPlot->getUnitLimit())
+#else
+			if(pToPlot->getNumFriendlyUnitsOfType(pUnit) >= GC.getPLOT_UNIT_LIMIT())
+#endif
 			{
 				iCost += PATH_STACKING_WEIGHT;
 			}
 		}
 
 		// Penalty for ending a turn on a mountain
-		if (pToPlot->isMountain())
+		if(pToPlot->isMountain())
 		{
 			// We want to discourage AIs and automated units from exhausting their movement on a mountain, but if the unit is manually controlled by the human, let them do what they want.
-			if (bAIOrAutomated)
+			if (!pCacheData->isHuman() || pCacheData->IsAutomated())
 			{
 				iCost += PATH_END_TURN_MOUNTAIN_WEIGHT;
 			}
 		}
 
-		if (pCacheData->isUnwelcomeEvangelist())
+		if (pUnit->isHasPromotion((PromotionTypes)GC.getPROMOTION_UNWELCOME_EVANGELIST()))
 		{
 			// Avoid being in a territory that we are not welcome in, unless the human is manually controlling the unit.
-			if (bAIOrAutomated)
+			if (!pCacheData->isHuman() || pCacheData->IsAutomated())
 			{
-				// Also, ignore the penalty if the destination of the path is in the same team's territory, no sense in avoiding a place we want to get to.
-				const PlayerTypes ePlotOwner = pToPlot->getOwner();
-				const int iDestX = finder->GetDestX();
-				const int iDestY = finder->GetDestY();
-				CvPlot *pDestPlot = (iDestX >= 0 && iDestY >= 0) ? kMap.plotCheckInvalid(iDestX, iDestY) : NULL;
+				// Also, ignore the penalty if the destination of the path is in the same team's territory, no sense in avoiding a place we want to get to.				
+				PlayerTypes ePlotOwner = pToPlot->getOwner();
+				CvPlot* pDestPlot = (finder->GetDestX() >= 0 && finder->GetDestY() >= 0)?kMap.plotCheckInvalid(finder->GetDestX(), finder->GetDestY()):NULL;
 				if (!pDestPlot || pDestPlot->getOwner() != ePlotOwner)
 				{
-					const TeamTypes ePlotTeam = pToPlot->getTeam();
-					if (ePlotOwner != NO_PLAYER && !GET_PLAYER(ePlotOwner).isMinorCiv() && ePlotTeam != eUnitTeam && !GET_TEAM(ePlotTeam).IsAllowsOpenBordersToTeam(eUnitTeam))
+					TeamTypes ePlotTeam = pToPlot->getTeam();
+					if (ePlotOwner != NO_PLAYER && !GET_PLAYER(ePlotOwner).isMinorCiv() && ePlotTeam != pCacheData->getTeam() && !GET_TEAM(ePlotTeam).IsAllowsOpenBordersToTeam(pCacheData->getTeam()))
 					{
 						iCost += PATH_END_TURN_MISSIONARY_OTHER_TERRITORY;
 					}
@@ -1178,14 +1121,14 @@ int PathCost(CvAStarNode *parent, CvAStarNode *node, int data, const void *point
 		}
 		else
 		{
-			if (pToPlot->getTeam() != eUnitTeam)
+			if(pToPlot->getTeam() != eUnitTeam)
 			{
 				iCost += PATH_TERRITORY_WEIGHT;
 			}
 		}
 
 #if PATH_CITY_AVOID_WEIGHT != 0
-		if (pToPlot->getPlotCity() && !(iToPlotX == finder->GetDestX() && iToPlotY == finder->GetDestY()))
+		if(pToPlot->getPlotCity() && !(pToPlot->getX() == finder->GetDestX() && pToPlot->getY() == finder->GetDestY()))
 		{
 			iCost += PATH_CITY_AVOID_WEIGHT; // slewis - this should be zeroed out currently
 		}
@@ -1196,10 +1139,10 @@ int PathCost(CvAStarNode *parent, CvAStarNode *node, int data, const void *point
 		iCost = (PATH_MOVEMENT_WEIGHT * iCost);
 	}
 
-	if (bMaximizeExplore)
+	if(bMaximizeExplore)
 	{
 		int iUnseenPlots = pToPlot->getNumAdjacentNonrevealed(eUnitTeam);
-		if (!pToPlot->isRevealed(eUnitTeam))
+		if(!pToPlot->isRevealed(eUnitTeam))
 		{
 			iUnseenPlots += 1;
 		}
@@ -1211,38 +1154,44 @@ int PathCost(CvAStarNode *parent, CvAStarNode *node, int data, const void *point
 	// we favor staying on land or getting back to land as quickly as possible because it is dangerous to
 	// be on the water.  Don't add this penalty if the unit is human controlled however, we will assume they want
 	// the best path, rather than the safest.
-	if (eUnitDomain == DOMAIN_LAND && bToPlotIsWater && bAIOrAutomated)
+	if(eUnitDomain == DOMAIN_LAND && bToPlotIsWater && (!pCacheData->isHuman() || pCacheData->IsAutomated()))
 	{
 		iCost += PATH_THROUGH_WATER;
 	}
 
-	if (pCacheData->IsCombatUnit())
+	if(pUnit->IsCombatUnit())
 	{
-		if (iMovesLeft == 0)
+		if(iMovesLeft == 0)
 		{
-			iCost += (PATH_DEFENSE_WEIGHT * std::max(0, (200 - (pCacheData->noDefensiveBonus() ? 0 : pToPlot->defenseModifier(eUnitTeam, false)))));
+			iCost += (PATH_DEFENSE_WEIGHT * std::max(0, (200 - ((pUnit->noDefensiveBonus()) ? 0 : pToPlot->defenseModifier(eUnitTeam, false)))));
 		}
 
-		if (pCacheData->IsAutomated() && pCacheData->IsCanAttack())
+		if(pCacheData->IsAutomated())
 		{
-			if (finder->IsPathDest(iToPlotX, iToPlotY))
+			if(pCacheData->IsCanAttack())
 			{
-				if (pToPlot->isVisibleEnemyDefender(pUnit))
+				if(finder->IsPathDest(iToPlotX, iToPlotY))
 				{
-					iCost += (PATH_DEFENSE_WEIGHT * std::max(0, (200 - (pCacheData->noDefensiveBonus() ? 0 : pFromPlot->defenseModifier(eUnitTeam, false)))));
-
-					// I guess we may as well be the garrison
-#if PATH_CITY_WEIGHT != 0
-					if (!(pFromPlot->isCity()))
+					if(pToPlot->isVisibleEnemyDefender(pUnit))
 					{
-						iCost += PATH_CITY_WEIGHT;
-					}
+						iCost += (PATH_DEFENSE_WEIGHT * std::max(0, (200 - ((pUnit->noDefensiveBonus()) ? 0 : pFromPlot->defenseModifier(eUnitTeam, false)))));
+
+						// I guess we may as well be the garrison
+#if PATH_CITY_WEIGHT != 0
+						if(!(pFromPlot->isCity()))
+						{
+							iCost += PATH_CITY_WEIGHT;
+						}
 #endif
 
-					if (!pCacheData->isRiverCrossingNoPenalty() && pFromPlot->isRiverCrossing(directionXY(iFromPlotX, iFromPlotY, iToPlotX, iToPlotY)))
-					{
-						iCost += (PATH_RIVER_WEIGHT * -(GC.getRIVER_ATTACK_MODIFIER()));
-						iCost += (PATH_MOVEMENT_WEIGHT * iMovesLeft);
+						if(pFromPlot->isRiverCrossing(directionXY(iFromPlotX, iFromPlotY, iToPlotX, iToPlotY)))
+						{
+							if(!(pUnit->isRiverCrossingNoPenalty()))
+							{
+								iCost += (PATH_RIVER_WEIGHT * -(GC.getRIVER_ATTACK_MODIFIER()));
+								iCost += (PATH_MOVEMENT_WEIGHT * iMovesLeft);
+							}
+						}
 					}
 				}
 			}
@@ -1260,28 +1209,28 @@ int PathCost(CvAStarNode *parent, CvAStarNode *node, int data, const void *point
 
 //	---------------------------------------------------------------------------
 /// Standard path finder - check validity of a coordinate
-int PathValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int PathValid(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
-	CvMap &theMap = GC.getMap();
+	CvMap& theMap = GC.getMap();
 
-	CvPlot *pToPlot = theMap.plotUnchecked(node->m_iX, node->m_iY);
-	PREFETCH_FASTAR_CVPLOT(reinterpret_cast<char *>(pToPlot));
+	CvPlot* pToPlot = theMap.plotUnchecked(node->m_iX, node->m_iY);
+	PREFETCH_FASTAR_CVPLOT(reinterpret_cast<char*>(pToPlot));
 
-	CvUnit *pUnit = ((CvUnit *)pointer);
-	const UnitPathCacheData *pCacheData = reinterpret_cast<const UnitPathCacheData *>(finder->GetScratchBuffer());
+	CvUnit* pUnit = ((CvUnit*)pointer);
+	const UnitPathCacheData* pCacheData = reinterpret_cast<const UnitPathCacheData*>(finder->GetScratchBuffer());
 	TeamTypes eUnitTeam = pCacheData->getTeam();
 	PlayerTypes unit_owner = pCacheData->getOwner();
 
 	CvAssertMsg(eUnitTeam != NO_TEAM, "The unit's team should be a vaild value");
 	if (eUnitTeam == NO_TEAM)
 	{
-		return FALSE;
+		eUnitTeam = GC.getGame().getActiveTeam();
 	}
 
-	CvTeam &kUnitTeam = GET_TEAM(eUnitTeam);
+	CvTeam& kUnitTeam = GET_TEAM(eUnitTeam);
 
 	// Cache values for this node that we will use in the loop
-	CvPathNodeCacheData &kToNodeCacheData = node->m_kCostCacheData;
+	CvPathNodeCacheData& kToNodeCacheData = node->m_kCostCacheData;
 	kToNodeCacheData.bPlotVisibleToTeam = pToPlot->isVisible(eUnitTeam);
 	kToNodeCacheData.iNumFriendlyUnitsOfType = pToPlot->getNumFriendlyUnitsOfType(pUnit);
 #if defined(MOD_GLOBAL_STACKING_RULES)
@@ -1295,15 +1244,15 @@ int PathValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *poin
 	kToNodeCacheData.bCanEnterTerrain = pUnit->canEnterTerrain(*pToPlot, CvUnit::MOVEFLAG_PRETEND_CORRECT_EMBARK_STATE);
 	kToNodeCacheData.bIsRevealedToTeam = pToPlot->isRevealed(eUnitTeam);
 	kToNodeCacheData.bContainsOtherFriendlyTeamCity = false;
-	CvCity *pCity = pToPlot->getPlotCity();
-	if (pCity)
+	CvCity* pCity = pToPlot->getPlotCity();
+	if(pCity)
 	{
-		if (unit_owner != pCity->getOwner() && !kUnitTeam.isAtWar(pCity->getTeam()))
+		if(unit_owner != pCity->getOwner() && !kUnitTeam.isAtWar(pCity->getTeam()))
 			kToNodeCacheData.bContainsOtherFriendlyTeamCity = true;
 	}
 	kToNodeCacheData.bContainsEnemyCity = pToPlot->isEnemyCity(*pUnit);
 	kToNodeCacheData.bContainsVisibleEnemy = pToPlot->isVisibleEnemyUnit(pUnit);
-	kToNodeCacheData.bContainsVisibleEnemyDefender = kToNodeCacheData.bContainsVisibleEnemy ? (pToPlot->getBestDefender(NO_PLAYER, unit_owner, pUnit).pointer() != NULL) : false;
+	kToNodeCacheData.bContainsVisibleEnemyDefender = pToPlot->getBestDefender(NO_PLAYER, unit_owner, pUnit).pointer() != NULL;
 
 	// If this is the first node in the path, it is always valid (starting location)
 	if (parent == NULL)
@@ -1311,27 +1260,27 @@ int PathValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *poin
 		return TRUE;
 	}
 
-	CvPlot *pFromPlot = theMap.plotUnchecked(parent->m_iX, parent->m_iY);
-	PREFETCH_FASTAR_CVPLOT(reinterpret_cast<char *>(pFromPlot));
+	CvPlot* pFromPlot = theMap.plotUnchecked(parent->m_iX, parent->m_iY);
+	PREFETCH_FASTAR_CVPLOT(reinterpret_cast<char*>(pFromPlot));
 
 	// pulling invariants out of the loop
-	const bool bAIControl = pCacheData->IsAutomated();
-	const int iUnitX = pCacheData->getX();
-	const int iUnitY = pCacheData->getY();
-	const DomainTypes unit_domain_type = pCacheData->getDomainType();
-	const bool bUnitIsCombat = pCacheData->IsCombatUnit();
-	const bool bIsHuman = pCacheData->isHuman();
-	const int iFinderInfo = finder->GetInfo();
-	CvPlot *pUnitPlot = theMap.plotUnchecked(iUnitX, iUnitY);
-	const int iFinderIgnoreStacking = iFinderInfo & MOVE_IGNORE_STACKING;
+	bool bAIControl = pCacheData->IsAutomated();
+	int iUnitX = pUnit->getX();
+	int iUnitY = pUnit->getY();
+	DomainTypes unit_domain_type = pCacheData->getDomainType();
+	bool bUnitIsCombat           = pUnit->IsCombatUnit();
+	bool bIsHuman				 = pCacheData->isHuman();
+	int iFinderInfo              = finder->GetInfo();
+	CvPlot* pUnitPlot            = pUnit->plot();
+	int iFinderIgnoreStacking    = iFinderInfo & MOVE_IGNORE_STACKING;
 #if !defined(MOD_GLOBAL_STACKING_RULES)
-	const int iUnitPlotLimit = GC.getPLOT_UNIT_LIMIT();
+	int iUnitPlotLimit           = GC.getPLOT_UNIT_LIMIT();
 #endif
-	const bool bFromPlotOwned = pFromPlot->isOwned();
-	const TeamTypes eFromPlotTeam = pFromPlot->getTeam();
+	bool bFromPlotOwned          = pFromPlot->isOwned();
+	TeamTypes eFromPlotTeam      = pFromPlot->getTeam();
 
 	// We have determined that this node is not the origin above (parent == NULL)
-	CvAStarNode *pNode = node;
+	CvAStarNode* pNode = node;
 	bool bPreviousNodeHostile = false;
 	bool bPreviousVisibleToTeam = kToNodeCacheData.bPlotVisibleToTeam;
 	int iDestX = finder->GetDestX();
@@ -1348,43 +1297,43 @@ int PathValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *poin
 	int iStartMoves = parent->m_iData1;
 	iNumTurns = parent->m_iData2;
 
-	if (iStartMoves == 0)
+	if(iStartMoves == 0)
 	{
 		iNumTurns++;
 	}
 
 	iOldNumTurns = -1;
 
-	CvPlot *pPlot = NULL;
+	CvPlot* pPlot = NULL;
 
 	// Get a reference to the parent node cache data
-	CvPathNodeCacheData &kFromNodeCacheData = parent->m_kCostCacheData;
+	CvPathNodeCacheData& kFromNodeCacheData = parent->m_kCostCacheData;
 
 	// Loop through the current path until we find the path origin.
 	// This validates the path with the inclusion of the new path node.  We must do this because of the rules of where a unit can finish a turn.
-	// Please note that this can be an expensive loop as the path gets longer and longer, do as little work as possible in validating each node.
+	// Please note that this can be an expensive loop as the path gets longer and longer, do as little work as possible in validating each node.  
 	// If there is an invariant value that needs to be fetched from the plot or unit for the node, please do the calculation and put it in the node's data cache.
-	while (pNode != NULL)
+	while(pNode != NULL)
 	{
 		PREFETCH_FASTAR_NODE(pNode->m_pParent);
 
-		CvPathNodeCacheData &kNodeCacheData = pNode->m_kCostCacheData;
+		CvPathNodeCacheData& kNodeCacheData = pNode->m_kCostCacheData;
 		// This is a safeguard against the algorithm believing a plot to be impassable before actually knowing it (mid-search)
-		if (iOldNumTurns != -1 || (iDestX == iNodeX && iDestY == iNodeY))
+		if(iOldNumTurns != -1 || (iDestX == iNodeX && iDestY == iNodeY))
 		{
 			// This plot is of greater distance than previously, so we know the unit is ending its turn here (pNode), or it's trying to attack through a unit (and might end up on this tile if an attack fails to kill the enemy)
-			if (iNumTurns != iOldNumTurns || bPreviousNodeHostile || !bPreviousVisibleToTeam)
+			if(iNumTurns != iOldNumTurns || bPreviousNodeHostile || !bPreviousVisibleToTeam)
 			{
 				// Don't count origin, or else a unit will block its own movement!
-				if (iNodeX != iUnitX || iNodeY != iUnitY)
+				if(iNodeX != iUnitX || iNodeY != iUnitY)
 				{
-					if (kNodeCacheData.bPlotVisibleToTeam)
+					if(kNodeCacheData.bPlotVisibleToTeam)
 					{
 						// Check to see if any units are present at this full-turn move plot... if the player can see what's there
 #if defined(MOD_GLOBAL_STACKING_RULES)
-						if (kNodeCacheData.iNumFriendlyUnitsOfType >= kNodeCacheData.iUnitPlotLimit && !(iFinderIgnoreStacking))
+						if(kNodeCacheData.iNumFriendlyUnitsOfType >= kNodeCacheData.iUnitPlotLimit && !(iFinderIgnoreStacking))
 #else
-						if (kNodeCacheData.iNumFriendlyUnitsOfType >= iUnitPlotLimit && !(iFinderIgnoreStacking))
+						if(kNodeCacheData.iNumFriendlyUnitsOfType >= iUnitPlotLimit && !(iFinderIgnoreStacking))
 #endif
 						{
 							return FALSE;
@@ -1395,7 +1344,7 @@ int PathValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *poin
 							return FALSE;
 						}
 
-						if (kNodeCacheData.bIsMountain && !kNodeCacheData.bCanEnterTerrain)
+						if(kNodeCacheData.bIsMountain && !kNodeCacheData.bCanEnterTerrain)
 						{
 							return FALSE;
 						}
@@ -1407,9 +1356,9 @@ int PathValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *poin
 					}
 
 #if defined(MOD_GLOBAL_BREAK_CIVILIAN_RESTRICTIONS)
-					if (kNodeCacheData.bIsRevealedToTeam && (!MOD_GLOBAL_BREAK_CIVILIAN_RESTRICTIONS || bUnitIsCombat))
+					if(kNodeCacheData.bIsRevealedToTeam && (!MOD_GLOBAL_BREAK_CIVILIAN_RESTRICTIONS || bUnitIsCombat))
 #else
-					if (kNodeCacheData.bIsRevealedToTeam)
+					if(kNodeCacheData.bIsRevealedToTeam)
 #endif
 					{
 						if (kNodeCacheData.bContainsOtherFriendlyTeamCity && !(iFinderIgnoreStacking))
@@ -1420,15 +1369,15 @@ int PathValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *poin
 		}
 
 		bPreviousNodeHostile = false;
-		if (kNodeCacheData.bContainsEnemyCity)
+		if(kNodeCacheData.bContainsEnemyCity)
 		{
 			bPreviousNodeHostile = true;
 		}
 		// Prevents units from passing through one another on its way to attack another unit
-		else if (kNodeCacheData.bContainsVisibleEnemy)
+		else if(kNodeCacheData.bContainsVisibleEnemy)
 		{
 			// except when attacking an unguarded civilian unit
-			if (kNodeCacheData.bContainsVisibleEnemyDefender)
+			if(kNodeCacheData.bContainsVisibleEnemyDefender)
 			{
 				bPreviousNodeHostile = true;
 			}
@@ -1436,7 +1385,7 @@ int PathValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *poin
 
 		bPreviousVisibleToTeam = kNodeCacheData.bPlotVisibleToTeam;
 		// JON - Special case for the original node passed into this function because it's not yet linked to any parent
-		if (pNode == node && bFirstRun)
+		if(pNode == node && bFirstRun)
 		{
 			pNode = parent;
 			bFirstRun = false;
@@ -1446,7 +1395,7 @@ int PathValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *poin
 			pNode = pNode->m_pParent;
 		}
 
-		if (pNode != NULL)
+		if(pNode != NULL)
 		{
 			iNodeX = pNode->m_iX;
 			iNodeY = pNode->m_iY;
@@ -1456,20 +1405,20 @@ int PathValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *poin
 	}
 
 	// slewis - moved this up so units can't move directly into the water. Not 100% sure this is the right solution.
-	if (unit_domain_type == DOMAIN_LAND)
+	if(unit_domain_type == DOMAIN_LAND)
 	{
 #if defined(MOD_PATHFINDER_TERRAFIRMA)
 		bool bFromTerraFirma = kFromNodeCacheData.bIsTerraFirma;
 		bool bToWater = !kToNodeCacheData.bIsTerraFirma;
-		if (bFromTerraFirma && bToWater && kToNodeCacheData.bIsRevealedToTeam && !pUnit->canEmbarkOnto(*pFromPlot, *pToPlot, true))
+		if( bFromTerraFirma && bToWater && kToNodeCacheData.bIsRevealedToTeam && !pUnit->canEmbarkOnto(*pFromPlot, *pToPlot, true))
 #else
-		if (!kFromNodeCacheData.bIsWater && kToNodeCacheData.bIsWater && kToNodeCacheData.bIsRevealedToTeam && !pUnit->canEmbarkOnto(*pFromPlot, *pToPlot, true))
+		if(!kFromNodeCacheData.bIsWater && kToNodeCacheData.bIsWater && kToNodeCacheData.bIsRevealedToTeam && !pUnit->canEmbarkOnto(*pFromPlot, *pToPlot, true))
 #endif
 		{
 #if defined(MOD_PATHFINDER_DEEP_WATER_EMBARKATION)
-			if (!pUnit->canMoveAllTerrain() && !pToPlot->IsAllowsWalkWater())
+			if(!pUnit->canMoveAllTerrain() && !pToPlot->IsAllowsWalkWater())
 #else
-			if (!pUnit->IsHoveringUnit() && !pUnit->canMoveAllTerrain() && !pToPlot->IsAllowsWalkWater())
+			if(!pUnit->IsHoveringUnit() && !pUnit->canMoveAllTerrain() && !pToPlot->IsAllowsWalkWater())
 #endif
 			{
 				return FALSE;
@@ -1478,33 +1427,30 @@ int PathValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *poin
 	}
 
 #if defined(MOD_GLOBAL_BREAK_CIVILIAN_RESTRICTIONS)
-	if (!MOD_GLOBAL_BREAK_CIVILIAN_RESTRICTIONS)
+	if (!MOD_GLOBAL_BREAK_CIVILIAN_RESTRICTIONS) {
+#endif
+	if(!bUnitIsCombat && unit_domain_type != DOMAIN_AIR)
 	{
-#endif
-		if (!bUnitIsCombat && unit_domain_type != DOMAIN_AIR)
+		const PlayerTypes eUnitPlayer = unit_owner;
+		const int iUnitCount = pToPlot->getNumUnits();
+		for(int iUnit = 0; iUnit < iUnitCount; ++iUnit)
 		{
-			const PlayerTypes eUnitPlayer = unit_owner;
-			const int iUnitCount = pToPlot->getNumUnits();
-			for (int iUnit = 0; iUnit < iUnitCount; ++iUnit)
+			const CvUnit* pToPlotUnit = pToPlot->getUnitByIndex(iUnit);
+			if(pToPlotUnit != NULL && pToPlotUnit->getOwner() != eUnitPlayer)
 			{
-				const CvUnit *pToPlotUnit = pToPlot->getUnitByIndex(iUnit);
-				if (pToPlotUnit != NULL && pToPlotUnit->getOwner() != eUnitPlayer)
-				{
 #if defined(MOD_BUGFIX_RADARING)
-					if (MOD_BUGFIX_RADARING)
-					{
-						// Only if the player can see what's in the plot
-						if (kToNodeCacheData.bPlotVisibleToTeam)
-						{
-							return FALSE;
-						}
+				if (MOD_BUGFIX_RADARING) {
+					// Only if the player can see what's in the plot
+					if (pToPlot->isVisible(eUnitTeam)) {
+						return FALSE;
 					}
-					else
-#endif
-						return FALSE; // Plot occupied by another player
 				}
+				else
+#endif
+				return FALSE; // Plot occupied by another player
 			}
 		}
+	}
 #if defined(MOD_GLOBAL_BREAK_CIVILIAN_RESTRICTIONS)
 	}
 #endif
@@ -1512,14 +1458,14 @@ int PathValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *poin
 	// slewis - Added to catch when the unit is adjacent to an enemy unit while it is stacked with a friendly unit.
 	//          The logic above (with bPreviousNodeHostile) catches this problem with a path that's longer than one step
 	//          but does not catch when the path is only one step.
-	if (bUnitIsCombat && unit_domain_type != DOMAIN_AIR && kToNodeCacheData.bContainsVisibleEnemy && !(iFinderIgnoreStacking) && pUnitPlot->isAdjacent(pToPlot))
+	if(bUnitIsCombat && unit_domain_type != DOMAIN_AIR && pUnitPlot->isAdjacent(pToPlot) && kToNodeCacheData.bContainsVisibleEnemy && !(iFinderIgnoreStacking))
 	{
-		if (kToNodeCacheData.bContainsVisibleEnemyDefender)
+		if(kToNodeCacheData.bContainsVisibleEnemyDefender)
 		{
 #if defined(MOD_GLOBAL_STACKING_RULES)
-			if (pUnitPlot->getNumFriendlyUnitsOfType(pUnit) > pUnitPlot->getUnitLimit())
+			if(pUnitPlot->getNumFriendlyUnitsOfType(pUnit) > pUnitPlot->getUnitLimit())
 #else
-			if (pUnitPlot->getNumFriendlyUnitsOfType(pUnit) > iUnitPlotLimit)
+			if(pUnitPlot->getNumFriendlyUnitsOfType(pUnit) > iUnitPlotLimit)
 #endif
 			{
 				return FALSE;
@@ -1527,47 +1473,47 @@ int PathValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *poin
 		}
 	}
 
-	if (pUnitPlot == pFromPlot)
+	if(pUnitPlot == pFromPlot)
 	{
 		return TRUE;
 	}
 
-	if (iFinderInfo & MOVE_TERRITORY_NO_UNEXPLORED)
+	if(iFinderInfo & MOVE_TERRITORY_NO_UNEXPLORED)
 	{
-		if (!(kFromNodeCacheData.bIsRevealedToTeam))
+		if(!(kFromNodeCacheData.bIsRevealedToTeam))
 		{
 			return FALSE;
 		}
 
-		if (bFromPlotOwned)
+		if(bFromPlotOwned)
 		{
-			if (eFromPlotTeam != eUnitTeam)
+			if(eFromPlotTeam != eUnitTeam)
 			{
 				return FALSE;
 			}
 		}
 	}
 
-	if (iFinderInfo & MOVE_TERRITORY_NO_ENEMY)
+	if(iFinderInfo & MOVE_TERRITORY_NO_ENEMY)
 	{
-		if (bFromPlotOwned)
+		if(bFromPlotOwned)
 		{
-			if (atWar(eFromPlotTeam, eUnitTeam))
+			if(atWar(eFromPlotTeam, eUnitTeam))
 			{
 				return FALSE;
 			}
 		}
 	}
 
-	if (bAIControl)
+	if(bAIControl)
 	{
-		if ((parent->m_iData2 > 1) || (parent->m_iData1 == 0))
+		if((parent->m_iData2 > 1) || (parent->m_iData1 == 0))
 		{
-			if (!(iFinderInfo & MOVE_UNITS_IGNORE_DANGER))
+			if(!(iFinderInfo & MOVE_UNITS_IGNORE_DANGER))
 			{
-				if (!bUnitIsCombat || pCacheData->getArmyID() == FFreeList::INVALID_INDEX)
+				if(!bUnitIsCombat || pUnit->getArmyID() == FFreeList::INVALID_INDEX)
 				{
-					if (GET_PLAYER(unit_owner).GetPlotDanger(*pFromPlot) > 0)
+					if(GET_PLAYER(unit_owner).GetPlotDanger(*pFromPlot) > 0)
 					{
 						return FALSE;
 					}
@@ -1577,18 +1523,18 @@ int PathValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *poin
 	}
 
 	// slewis - added AI check and embark check to prevent units from moving into unexplored areas
-	if (bAIControl || kFromNodeCacheData.bIsRevealedToTeam || pCacheData->isEmbarked() || !bIsHuman)
+	if(bAIControl || kFromNodeCacheData.bIsRevealedToTeam || pCacheData->isEmbarked() || !bIsHuman)
 	{
-		if (iFinderInfo & MOVE_UNITS_THROUGH_ENEMY)
+		if(iFinderInfo & MOVE_UNITS_THROUGH_ENEMY)
 		{
-			if (!(pUnit->canMoveOrAttackInto(*pFromPlot, CvUnit::MOVEFLAG_PRETEND_CORRECT_EMBARK_STATE)))
+			if(!(pUnit->canMoveOrAttackInto(*pFromPlot, CvUnit::MOVEFLAG_PRETEND_CORRECT_EMBARK_STATE)))
 			{
 				return FALSE;
 			}
 		}
 		else
 		{
-			if (!(pUnit->canMoveThrough(*pFromPlot, CvUnit::MOVEFLAG_PRETEND_CORRECT_EMBARK_STATE)))
+			if(!(pUnit->canMoveThrough(*pFromPlot, CvUnit::MOVEFLAG_PRETEND_CORRECT_EMBARK_STATE)))
 			{
 				return FALSE;
 			}
@@ -1598,31 +1544,33 @@ int PathValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *poin
 	return TRUE;
 }
 
+
+
 //	--------------------------------------------------------------------------------
 /// Standard path finder - add a new path
-int PathAdd(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int PathAdd(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
 	int iMoves = MAX_INT;
-	CvUnit *pUnit = ((CvUnit *)pointer);
-	const UnitPathCacheData *pCacheData = reinterpret_cast<const UnitPathCacheData *>(finder->GetScratchBuffer());
+	CvUnit* pUnit = ((CvUnit*)pointer);
+	const UnitPathCacheData* pCacheData = reinterpret_cast<const UnitPathCacheData*>(finder->GetScratchBuffer());
 
 	int iTurns;
 
-	if (data == ASNC_INITIALADD)
+	if(data == ASNC_INITIALADD)
 	{
 		iTurns = 1;
 		iMoves = std::min(iMoves, pUnit->movesLeft());
 	}
 	else
 	{
-		CvMap &kMap = GC.getMap();
-		CvPlot *pFromPlot = kMap.plotUnchecked(parent->m_iX, parent->m_iY);
-		CvPlot *pToPlot = kMap.plotUnchecked(node->m_iX, node->m_iY);
+		CvMap& kMap = GC.getMap();
+		CvPlot* pFromPlot = kMap.plotUnchecked(parent->m_iX, parent->m_iY);
+		CvPlot* pToPlot = kMap.plotUnchecked(node->m_iX, node->m_iY);
 
 		int iStartMoves = parent->m_iData1;
 		iTurns = parent->m_iData2;
 
-		if (iStartMoves == 0)
+		if(iStartMoves == 0)
 		{
 			iTurns++;
 			iStartMoves = pCacheData->baseMoves((pToPlot->isWater() && !pToPlot->IsAllowsWalkWater()) ? DOMAIN_SEA : DOMAIN_LAND) * GC.getMOVE_DENOMINATOR();
@@ -1636,7 +1584,7 @@ int PathAdd(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointe
 		}
 		else
 		{
-			iMoves = std::min(iMoves, std::max(0, iStartMoves - CvUnitMovement::MovementCost(pUnit, pFromPlot, pToPlot, pCacheData->baseMoves((pToPlot->isWater() || pCacheData->isEmbarked()) ? DOMAIN_SEA : pCacheData->getDomainType()), pCacheData->maxMoves(), iStartMoves)));
+			iMoves = std::min(iMoves, std::max(0, iStartMoves - CvUnitMovement::MovementCost(pUnit, pFromPlot, pToPlot, pCacheData->baseMoves((pToPlot->isWater() || pCacheData->isEmbarked())?DOMAIN_SEA:pCacheData->getDomainType()), pCacheData->maxMoves(), iStartMoves)));
 		}
 	}
 
@@ -1650,19 +1598,19 @@ int PathAdd(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointe
 
 //	--------------------------------------------------------------------------------
 /// Two layer path finder - if add a new open node with movement left, add a second one assuming stop for turn here
-int PathNodeAdd(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int PathNodeAdd(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
-	CvAStarNode *pNode;
+	CvAStarNode* pNode;
 
-	if (data == ASNL_ADDOPEN || data == ASNL_STARTOPEN)
+	if(data == ASNL_ADDOPEN || data == ASNL_STARTOPEN)
 	{
 		// Are there movement points left and we're worried about stacking or mountains?
-		if (node->m_iData1 > 0 && !finder->IsPathDest(node->m_iX, node->m_iY) && (!(finder->GetInfo() & MOVE_IGNORE_STACKING) || GC.getMap().plotUnchecked(node->m_iX, node->m_iY)->isMountain()))
+		if(node->m_iData1 > 0 && !finder->IsPathDest(node->m_iX, node->m_iY) && (!(finder->GetInfo() & MOVE_IGNORE_STACKING) || GC.getMap().plotUnchecked(node->m_iX, node->m_iY)->isMountain()))
 		{
 			// Retrieve another node
-			CvTwoLayerPathFinder *twoLayerFinder = static_cast<CvTwoLayerPathFinder *>(finder);
+			CvTwoLayerPathFinder* twoLayerFinder = static_cast<CvTwoLayerPathFinder*>(finder);
 			pNode = twoLayerFinder->GetPartialMoveNode(node->m_iX, node->m_iY);
-			pNode->m_iData1 = 0; // Zero out movement
+			pNode->m_iData1 = 0;   // Zero out movement
 			pNode->m_iData2 = node->m_iData2;
 			pNode->m_iHeuristicCost = node->m_iHeuristicCost;
 			pNode->m_iKnownCost = node->m_iKnownCost + (PATH_MOVEMENT_WEIGHT * node->m_iData1);
@@ -1681,30 +1629,30 @@ int PathNodeAdd(CvAStarNode *parent, CvAStarNode *node, int data, const void *po
 
 //	--------------------------------------------------------------------------------
 /// Ignore units path finder - is this end point for the path valid?
-int IgnoreUnitsDestValid(int iToX, int iToY, const void *pointer, CvAStar *finder)
+int IgnoreUnitsDestValid(int iToX, int iToY, const void* pointer, CvAStar* finder)
 {
-	CvUnit *pUnit;
-	CvPlot *pToPlot;
+	CvUnit* pUnit;
+	CvPlot* pToPlot;
 	bool bAIControl;
-	CvMap &kMap = GC.getMap();
+	CvMap& kMap = GC.getMap();
 
 	pToPlot = kMap.plotUnchecked(iToX, iToY);
 
-	pUnit = ((CvUnit *)pointer);
-	const UnitPathCacheData *pCacheData = reinterpret_cast<const UnitPathCacheData *>(finder->GetScratchBuffer());
+	pUnit = ((CvUnit*)pointer);
+	const UnitPathCacheData* pCacheData = reinterpret_cast<const UnitPathCacheData*>(finder->GetScratchBuffer());
 
-	CvPlot *pUnitPlot = kMap.plotUnchecked(pUnit->getX(), pUnit->getY());
-	if (pUnitPlot == pToPlot)
+	CvPlot* pUnitPlot = kMap.plotUnchecked(pUnit->getX(), pUnit->getY());
+	if(pUnitPlot == pToPlot)
 	{
 		return TRUE;
 	}
 
-	if (pCacheData->IsImmobile())
+	if(pCacheData->IsImmobile())
 	{
 		return FALSE;
 	}
 
-	if (pToPlot->isMountain() && (!pCacheData->isHuman() || pCacheData->IsAutomated()))
+	if(pToPlot->isMountain() && (!pCacheData->isHuman() || pCacheData->IsAutomated()))
 	{
 		return FALSE;
 	}
@@ -1716,14 +1664,14 @@ int IgnoreUnitsDestValid(int iToX, int iToY, const void *pointer, CvAStar *finde
 
 	bAIControl = pCacheData->IsAutomated();
 
-	if (bAIControl)
+	if(bAIControl)
 	{
-		if (pCacheData->getDomainType() == DOMAIN_LAND)
+		if(pCacheData->getDomainType() == DOMAIN_LAND)
 		{
 			int iGroupAreaID = pUnit->area()->GetID();
-			if (pToPlot->getArea() != iGroupAreaID)
+			if(pToPlot->getArea() != iGroupAreaID)
 			{
-				if (!(pToPlot->isAdjacentToArea(iGroupAreaID)))
+				if(!(pToPlot->isAdjacentToArea(iGroupAreaID)))
 				{
 					return FALSE;
 				}
@@ -1733,17 +1681,17 @@ int IgnoreUnitsDestValid(int iToX, int iToY, const void *pointer, CvAStar *finde
 
 	TeamTypes eUnitTeam = pUnit->getTeam();
 
-	if (!pToPlot->isRevealed(eUnitTeam))
+	if(!pToPlot->isRevealed(eUnitTeam))
 	{
-		if (pCacheData->isNoRevealMap())
+		if(pCacheData->isNoRevealMap())
 		{
 			return FALSE;
 		}
 	}
 
-	if (bAIControl || pToPlot->isRevealed(eUnitTeam))
+	if(bAIControl || pToPlot->isRevealed(eUnitTeam))
 	{
-		if (!pUnit->canEnterTerrain(*pToPlot, CvUnit::MOVEFLAG_PRETEND_CORRECT_EMBARK_STATE) || !pUnit->canEnterTerritory(eUnitTeam))
+		if(!pUnit->canEnterTerrain(*pToPlot, CvUnit::MOVEFLAG_PRETEND_CORRECT_EMBARK_STATE) || !pUnit->canEnterTerritory(eUnitTeam))
 		{
 			return FALSE;
 		}
@@ -1751,51 +1699,45 @@ int IgnoreUnitsDestValid(int iToX, int iToY, const void *pointer, CvAStar *finde
 	return TRUE;
 }
 
+
 //	--------------------------------------------------------------------------------
 /// Ignore units path finder - compute cost of a path
-int IgnoreUnitsCost(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int IgnoreUnitsCost(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
-	CvUnit *pUnit;
+	CvUnit* pUnit;
 	int iCost;
 	int iMax;
 
-	CvMap &kMap = GC.getMap();
-	const int iFromPlotX = parent->m_iX;
-	const int iFromPlotY = parent->m_iY;
-	CvPlot *pFromPlot = kMap.plotUnchecked(iFromPlotX, iFromPlotY);
+	CvMap& kMap = GC.getMap();
+	int iFromPlotX = parent->m_iX;
+	int iFromPlotY = parent->m_iY;
+	CvPlot* pFromPlot = kMap.plotUnchecked(iFromPlotX, iFromPlotY);
 
-	const int iToPlotX = node->m_iX;
-	const int iToPlotY = node->m_iY;
-	CvPlot *pToPlot = kMap.plotUnchecked(iToPlotX, iToPlotY);
+	int iToPlotX = node->m_iX;
+	int iToPlotY = node->m_iY;
+	CvPlot* pToPlot = kMap.plotUnchecked(iToPlotX, iToPlotY);
 
-	pUnit = ((CvUnit *)pointer);
-	const UnitPathCacheData *pCacheData = reinterpret_cast<const UnitPathCacheData *>(finder->GetScratchBuffer());
-	const DomainTypes eUnitDomain = pCacheData->getDomainType();
-	const int iFinderInfo = finder->GetInfo();
+	pUnit = ((CvUnit*)pointer);
+	const UnitPathCacheData* pCacheData = reinterpret_cast<const UnitPathCacheData*>(finder->GetScratchBuffer());
 
-	CvAssertMsg(eUnitDomain != DOMAIN_AIR, "pUnit->getDomainType() is not expected to be equal with DOMAIN_AIR");
+	CvAssertMsg(pUnit->getDomainType() != DOMAIN_AIR, "pUnit->getDomainType() is not expected to be equal with DOMAIN_AIR");
 
-	const bool bToPlotRawWater = pToPlot->isWater();
-	const bool bToPlotIsWater = bToPlotRawWater && !pToPlot->IsAllowsWalkWater();
-
-	if (parent->m_iData1 > 0)
+	if(parent->m_iData1 > 0)
 	{
 		iMax = parent->m_iData1;
 	}
 	else
 	{
-		iMax = pCacheData->baseMoves(bToPlotIsWater ? DOMAIN_SEA : DOMAIN_LAND) * GC.getMOVE_DENOMINATOR();
+		iMax = pCacheData->baseMoves((pToPlot->isWater() && !pToPlot->IsAllowsWalkWater()) ? DOMAIN_SEA : DOMAIN_LAND) * GC.getMOVE_DENOMINATOR();
 	}
 
-	// Get the cost of moving to the new plot, passing in our max moves or the moves we have left, in case the movementCost
+	// Get the cost of moving to the new plot, passing in our max moves or the moves we have left, in case the movementCost 
 	// method wants to burn all our remaining moves.  This is needed because our remaining moves for this segment of the path
 	// may be larger or smaller than the baseMoves if some moves have already been used or if the starting domain (LAND/SEA)
 	// of the path segment is different from the destination plot.
-	iCost = CvUnitMovement::MovementCostNoZOC(pUnit, pFromPlot, pToPlot, pCacheData->baseMoves((bToPlotRawWater || pCacheData->isEmbarked()) ? DOMAIN_SEA : eUnitDomain), pCacheData->maxMoves(), iMax);
+	iCost = CvUnitMovement::MovementCostNoZOC(pUnit, pFromPlot, pToPlot, pCacheData->baseMoves((pToPlot->isWater() || pCacheData->isEmbarked())?DOMAIN_SEA:pCacheData->getDomainType()), pCacheData->maxMoves(), iMax);
 
-	const TeamTypes eUnitTeam = pCacheData->getTeam();
-	const bool bMaximizeExplore = (iFinderInfo & MOVE_MAXIMIZE_EXPLORE) != 0;
-	const bool bAIOrAutomated = !pCacheData->isHuman() || pCacheData->IsAutomated();
+	TeamTypes eUnitTeam = pUnit->getTeam();
 
 	int iMovesLeft = iMax - iCost;
 	// Is the cost greater than our max?
@@ -1806,82 +1748,73 @@ int IgnoreUnitsCost(CvAStarNode *parent, CvAStarNode *node, int data, const void
 		iMovesLeft = 0;
 	}
 
-	if (iMovesLeft == 0)
+	if(iMovesLeft == 0)
 	{
 		iCost = (PATH_MOVEMENT_WEIGHT * iCost);
 
 #if defined(MOD_PATHFINDER_TERRAFIRMA)
 		bool bFromTerraFirma = pFromPlot->isTerraFirma(pUnit);
 		bool bToWater = !pToPlot->isTerraFirma(pUnit);
-		if (bFromTerraFirma && bToWater && !pUnit->canEmbarkOnto(*pFromPlot, *pToPlot, true))
+		if(bFromTerraFirma && bToWater && !pUnit->canEmbarkOnto(*pFromPlot, *pToPlot, true))
 #else
-		if (!pFromPlot->isWater() && bToPlotRawWater && !pUnit->canEmbarkOnto(*pFromPlot, *pToPlot, true))
+		if(!pFromPlot->isWater() && pToPlot->isWater() && !pUnit->canEmbarkOnto(*pFromPlot, *pToPlot, true))
 #endif
 		{
 			iCost += PATH_INCORRECT_EMBARKING_WEIGHT;
 		}
 
-		if (pToPlot->getTeam() != eUnitTeam)
+		if(pToPlot->getTeam() != eUnitTeam)
 		{
 			iCost += PATH_TERRITORY_WEIGHT;
 		}
 
-		if (bMaximizeExplore)
+		if(finder->GetInfo() & MOVE_MAXIMIZE_EXPLORE)
 		{
-			if (!pToPlot->isHills())
+			if(!pToPlot->isHills())
 			{
 				iCost += PATH_EXPLORE_NON_HILL_WEIGHT;
 			}
 		}
 
 		// Damage caused by features (mods)
-		const int iPathDamageWeight = GC.getPATH_DAMAGE_WEIGHT();
-		if (0 != iPathDamageWeight)
+		if(0 != GC.getPATH_DAMAGE_WEIGHT())
 		{
-			const FeatureTypes eFeature = pToPlot->getFeatureType();
-			if (eFeature != NO_FEATURE)
+			if(pToPlot->getFeatureType() != NO_FEATURE)
 			{
-				const int iMaxHitPoints = GC.getMAX_HIT_POINTS();
 #if defined(MOD_UNITS_MAX_HP)
-				// We don't have the specific unit, so we'll just use the generic MAX_HIT_POINTS value
+			// We don't have the specific unit, so we'll just use the generic MAX_HIT_POINTS value
 #endif
 #if defined(MOD_API_PLOT_BASED_DAMAGE)
-				if (MOD_API_PLOT_BASED_DAMAGE)
-				{
-					iCost += (iPathDamageWeight * std::max(0, pToPlot->getTurnDamage(pUnit->ignoreTerrainDamage(), pUnit->ignoreFeatureDamage(), pUnit->extraTerrainDamage(), pUnit->extraFeatureDamage()))) / iMaxHitPoints;
-				}
-				else
-				{
+				if (MOD_API_PLOT_BASED_DAMAGE) {
+					iCost += (GC.getPATH_DAMAGE_WEIGHT() * std::max(0, pToPlot->getTurnDamage(pUnit->ignoreTerrainDamage(), pUnit->ignoreFeatureDamage(), pUnit->extraTerrainDamage(), pUnit->extraFeatureDamage()))) / GC.getMAX_HIT_POINTS();
+				} else {
 #endif
-					iCost += (iPathDamageWeight * std::max(0, GC.getFeatureInfo(eFeature)->getTurnDamage())) / iMaxHitPoints;
+					iCost += (GC.getPATH_DAMAGE_WEIGHT() * std::max(0, GC.getFeatureInfo(pToPlot->getFeatureType())->getTurnDamage())) / GC.getMAX_HIT_POINTS();
 #if defined(MOD_API_PLOT_BASED_DAMAGE)
 				}
 #endif
 			}
 
-			const int iExtraMovePathCost = pToPlot->getExtraMovePathCost();
-			if (iExtraMovePathCost > 0)
+			if(pToPlot->getExtraMovePathCost() > 0)
 			{
-				iCost += (PATH_MOVEMENT_WEIGHT * iExtraMovePathCost);
+				iCost += (PATH_MOVEMENT_WEIGHT * pToPlot->getExtraMovePathCost());
 			}
 		}
 
-#if PATH_CITY_AVOID_WEIGHT != 0
-		if (pToPlot->getPlotCity() && !(iToPlotX == finder->GetDestX() && iToPlotY == finder->GetDestY()))
+		if(pToPlot->getPlotCity() && !(pToPlot->getX() == finder->GetDestX() && pToPlot->getY() == finder->GetDestY()))
 		{
 			iCost += PATH_CITY_AVOID_WEIGHT; // slewis - this should be zeroed out currently
 		}
-#endif
 	}
 	else
 	{
 		iCost = (PATH_MOVEMENT_WEIGHT * iCost);
 	}
 
-	if (bMaximizeExplore)
+	if(finder->GetInfo() & MOVE_MAXIMIZE_EXPLORE)
 	{
 		int iUnseenPlots = pToPlot->getNumAdjacentNonrevealed(eUnitTeam);
-		if (!pToPlot->isRevealed(eUnitTeam))
+		if(!pToPlot->isRevealed(eUnitTeam))
 		{
 			iUnseenPlots += 1;
 		}
@@ -1893,38 +1826,42 @@ int IgnoreUnitsCost(CvAStarNode *parent, CvAStarNode *node, int data, const void
 	// we favor staying on land or getting back to land as quickly as possible because it is dangerous to
 	// be on the water.  Don't add this penalty if the unit is human controlled however, we will assume they want
 	// the best path, rather than the safest.
-	if (eUnitDomain == DOMAIN_LAND && bToPlotIsWater && bAIOrAutomated)
+	if(pCacheData->getDomainType() == DOMAIN_LAND && (pToPlot->isWater() && !pToPlot->IsAllowsWalkWater()) && (!pCacheData->isHuman() || pUnit->IsAutomated()))
 	{
 		iCost += PATH_THROUGH_WATER;
 	}
 
-	if (pCacheData->IsCombatUnit())
+	if(pUnit->IsCombatUnit())
 	{
-		if (iMovesLeft == 0)
+		if(iMovesLeft == 0)
 		{
-			iCost += (PATH_DEFENSE_WEIGHT * std::max(0, (200 - (pCacheData->noDefensiveBonus() ? 0 : pToPlot->defenseModifier(eUnitTeam, false)))));
+			iCost += (PATH_DEFENSE_WEIGHT * std::max(0, (200 - ((pUnit->noDefensiveBonus()) ? 0 : pToPlot->defenseModifier(eUnitTeam, false)))));
 		}
 
-		if (pCacheData->IsAutomated() && pCacheData->IsCanAttack())
+		if(pCacheData->IsAutomated())
 		{
-			if (finder->IsPathDest(iToPlotX, iToPlotY))
+			if(pCacheData->IsCanAttack())
 			{
-				if (pToPlot->isVisibleEnemyDefender(pUnit))
+				if(finder->IsPathDest(pToPlot->getX(), pToPlot->getY()))
 				{
-					iCost += (PATH_DEFENSE_WEIGHT * std::max(0, (200 - (pCacheData->noDefensiveBonus() ? 0 : pFromPlot->defenseModifier(eUnitTeam, false)))));
-
-					// I guess we may as well be the garrison
-#if PATH_CITY_WEIGHT != 0
-					if (!(pFromPlot->isCity()))
+					if(pToPlot->isVisibleEnemyDefender(pUnit))
 					{
-						iCost += PATH_CITY_WEIGHT;
-					}
-#endif
+						iCost += (PATH_DEFENSE_WEIGHT * std::max(0, (200 - ((pUnit->noDefensiveBonus()) ? 0 : pFromPlot->defenseModifier(eUnitTeam, false)))));
 
-					if (!pCacheData->isRiverCrossingNoPenalty() && pFromPlot->isRiverCrossing(directionXY(iFromPlotX, iFromPlotY, iToPlotX, iToPlotY)))
-					{
-						iCost += (PATH_RIVER_WEIGHT * -(GC.getRIVER_ATTACK_MODIFIER()));
-						iCost += (PATH_MOVEMENT_WEIGHT * iMovesLeft);
+						// I guess we may as well be the garrison
+						if(!(pFromPlot->isCity()))
+						{
+							iCost += PATH_CITY_WEIGHT;
+						}
+
+						if(!(pUnit->isRiverCrossingNoPenalty()))
+						{
+							if(pFromPlot->isRiverCrossing(directionXY(pFromPlot, pToPlot)))
+							{
+								iCost += (PATH_RIVER_WEIGHT * -(GC.getRIVER_ATTACK_MODIFIER()));
+								iCost += (PATH_MOVEMENT_WEIGHT * iMovesLeft);
+							}
+						}
 					}
 				}
 			}
@@ -1940,85 +1877,86 @@ int IgnoreUnitsCost(CvAStarNode *parent, CvAStarNode *node, int data, const void
 	return iCost;
 }
 
+
 //	--------------------------------------------------------------------------------
 /// Ignore units path finder - check validity of a coordinate
-int IgnoreUnitsValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int IgnoreUnitsValid(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
-	CvUnit *pUnit;
-	CvPlot *pFromPlot;
-	CvPlot *pToPlot;
+	CvUnit* pUnit;
+	CvPlot* pFromPlot;
+	CvPlot* pToPlot;
 	bool bAIControl;
 
-	if (parent == NULL)
+	if(parent == NULL)
 	{
 		return TRUE;
 	}
 
-	CvMap &theMap = GC.getMap();
+	CvMap& theMap = GC.getMap();
 
 	pFromPlot = theMap.plotUnchecked(parent->m_iX, parent->m_iY);
 	pToPlot = theMap.plotUnchecked(node->m_iX, node->m_iY);
 
-	pUnit = ((CvUnit *)pointer);
-	const UnitPathCacheData *pCacheData = reinterpret_cast<const UnitPathCacheData *>(finder->GetScratchBuffer());
+	pUnit = ((CvUnit*)pointer);
+	const UnitPathCacheData* pCacheData = reinterpret_cast<const UnitPathCacheData*>(finder->GetScratchBuffer());
 
 	TeamTypes eUnitTeam = pCacheData->getTeam();
 
-	CvPlot *pUnitPlot = theMap.plotUnchecked(pCacheData->getX(), pCacheData->getY());
+	CvPlot* pUnitPlot = theMap.plotUnchecked(pUnit->getX(), pUnit->getY());
 
 	// slewis - moved this up so units can't move directly into the water. Not 100% sure this is the right solution.
-	if (pCacheData->getDomainType() == DOMAIN_LAND)
+	if(pCacheData->getDomainType() == DOMAIN_LAND)
 	{
 #if defined(MOD_PATHFINDER_TERRAFIRMA)
 		bool bFromTerraFirma = pFromPlot->isTerraFirma(pUnit);
 		bool bToWater = !pToPlot->isTerraFirma(pUnit);
-		if (bFromTerraFirma && bToWater && pToPlot->isRevealed(eUnitTeam) && !pUnit->canEmbarkOnto(*pFromPlot, *pToPlot, true))
+		if(bFromTerraFirma && bToWater && pToPlot->isRevealed(eUnitTeam) && !pUnit->canEmbarkOnto(*pFromPlot, *pToPlot, true))
 #else
-		if (!pFromPlot->isWater() && pToPlot->isWater() && pToPlot->isRevealed(eUnitTeam) && !pUnit->canEmbarkOnto(*pFromPlot, *pToPlot, true))
+		if(!pFromPlot->isWater() && pToPlot->isWater() && pToPlot->isRevealed(eUnitTeam) && !pUnit->canEmbarkOnto(*pFromPlot, *pToPlot, true))
 #endif
 		{
 			return FALSE;
 		}
 	}
 
-	if (pUnitPlot == pFromPlot)
+	if(pUnitPlot == pFromPlot)
 	{
 		return TRUE;
 	}
 
-	if (finder->GetInfo() & MOVE_TERRITORY_NO_UNEXPLORED)
+	if(finder->GetInfo() & MOVE_TERRITORY_NO_UNEXPLORED)
 	{
-		if (!(pFromPlot->isRevealed(eUnitTeam)))
+		if(!(pFromPlot->isRevealed(eUnitTeam)))
 		{
 			return FALSE;
 		}
 
-		if (pFromPlot->isOwned())
+		if(pFromPlot->isOwned())
 		{
-			if (pFromPlot->getTeam() != eUnitTeam)
+			if(pFromPlot->getTeam() != eUnitTeam)
 			{
 				return FALSE;
 			}
 		}
 	}
 
-	if (finder->GetInfo() & MOVE_TERRITORY_NO_ENEMY)
+	if(finder->GetInfo() & MOVE_TERRITORY_NO_ENEMY)
 	{
-		if (pFromPlot->isOwned())
+		if(pFromPlot->isOwned())
 		{
-			if (atWar(pFromPlot->getTeam(), eUnitTeam))
+			if(atWar(pFromPlot->getTeam(), eUnitTeam))
 			{
 				return FALSE;
 			}
 		}
 	}
 
-	bAIControl = pCacheData->IsAutomated();
+	bAIControl = pUnit->IsAutomated();
 
 	// slewis - added AI check and embark check to prevent units from moving into unexplored areas
-	if (bAIControl || (pFromPlot->isRevealed(eUnitTeam) || pCacheData->isEmbarked()) || !pCacheData->isHuman())
+	if(bAIControl || (pFromPlot->isRevealed(eUnitTeam) || pCacheData->isEmbarked()) || !pCacheData->isHuman())
 	{
-		if (!pUnit->canEnterTerrain(*pToPlot, CvUnit::MOVEFLAG_PRETEND_CORRECT_EMBARK_STATE) || !pUnit->canEnterTerritory(eUnitTeam))
+		if(!pUnit->canEnterTerrain(*pToPlot, CvUnit::MOVEFLAG_PRETEND_CORRECT_EMBARK_STATE) || !pUnit->canEnterTerritory(eUnitTeam))
 		{
 			return FALSE;
 		}
@@ -2029,28 +1967,28 @@ int IgnoreUnitsValid(CvAStarNode *parent, CvAStarNode *node, int data, const voi
 
 //	--------------------------------------------------------------------------------
 /// Ignore units path finder - add a new path
-int IgnoreUnitsPathAdd(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int IgnoreUnitsPathAdd(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
 	int iTurns;
 
-	CvUnit *pUnit = ((CvUnit *)pointer);
-	const UnitPathCacheData *pCacheData = reinterpret_cast<const UnitPathCacheData *>(finder->GetScratchBuffer());
+	CvUnit* pUnit = ((CvUnit*)pointer);
+	const UnitPathCacheData* pCacheData = reinterpret_cast<const UnitPathCacheData*>(finder->GetScratchBuffer());
 	int iMoves = MAX_INT;
 
-	if (data == ASNC_INITIALADD)
+	if(data == ASNC_INITIALADD)
 	{
 		iTurns = 1;
 		iMoves = std::min(iMoves, pUnit->movesLeft());
 	}
 	else
 	{
-		CvPlot *pFromPlot = GC.getMap().plotUnchecked(parent->m_iX, parent->m_iY);
-		CvPlot *pToPlot = GC.getMap().plotUnchecked(node->m_iX, node->m_iY);
+		CvPlot* pFromPlot = GC.getMap().plotUnchecked(parent->m_iX, parent->m_iY);
+		CvPlot* pToPlot = GC.getMap().plotUnchecked(node->m_iX, node->m_iY);
 
 		int iStartMoves = parent->m_iData1;
 		iTurns = parent->m_iData2;
 
-		if (iStartMoves == 0)
+		if(iStartMoves == 0)
 		{
 			iTurns++;
 			iStartMoves = pCacheData->baseMoves((pToPlot->isWater() && !pToPlot->IsAllowsWalkWater()) ? DOMAIN_SEA : DOMAIN_LAND) * GC.getMOVE_DENOMINATOR();
@@ -2058,7 +1996,7 @@ int IgnoreUnitsPathAdd(CvAStarNode *parent, CvAStarNode *node, int data, const v
 
 		// We can't use maxMoves, because that checks where the unit is currently, and we're plotting a path so we have to see
 		// what the max moves would be like if the unit was already at the desired location.
-		iMoves = std::min(iMoves, std::max(0, iStartMoves - CvUnitMovement::MovementCostNoZOC(pUnit, pFromPlot, pToPlot, pCacheData->baseMoves((pToPlot->isWater() || pCacheData->isEmbarked()) ? DOMAIN_SEA : pCacheData->getDomainType()), pCacheData->maxMoves())));
+		iMoves = std::min(iMoves, std::max(0, iStartMoves - CvUnitMovement::MovementCostNoZOC(pUnit, pFromPlot, pToPlot, pCacheData->baseMoves((pToPlot->isWater() || pCacheData->isEmbarked())?DOMAIN_SEA:pCacheData->getDomainType()), pCacheData->maxMoves())));
 	}
 
 	FAssertMsg(iMoves >= 0, "iMoves is expected to be non-negative (invalid Index)");
@@ -2069,24 +2007,26 @@ int IgnoreUnitsPathAdd(CvAStarNode *parent, CvAStarNode *node, int data, const v
 	return 1;
 }
 
+
 //	--------------------------------------------------------------------------------
 /// Step path finder - is this end point for the path valid?
-int StepDestValid(int iToX, int iToY, const void *pointer, CvAStar *finder)
+int StepDestValid(int iToX, int iToY, const void* pointer, CvAStar* finder)
 {
-	CvPlot *pFromPlot;
-	CvPlot *pToPlot;
+	CvPlot* pFromPlot;
+	CvPlot* pToPlot;
 
-	CvMap &kMap = GC.getMap();
+	CvMap& kMap = GC.getMap();
 	pFromPlot = kMap.plotUnchecked(finder->GetStartX(), finder->GetStartY());
 	pToPlot = kMap.plotUnchecked(iToX, iToY);
 
-	if (pFromPlot->getArea() != pToPlot->getArea())
+	if(pFromPlot->getArea() != pToPlot->getArea())
 	{
 		return FALSE;
 	}
 
 	return TRUE;
 }
+
 
 //	--------------------------------------------------------------------------------
 /// Step path finder - determine heuristic cost
@@ -2095,18 +2035,20 @@ int StepHeuristic(int iFromX, int iFromY, int iToX, int iToY)
 	return plotDistance(iFromX, iFromY, iToX, iToY);
 }
 
+
 //	--------------------------------------------------------------------------------
 /// Step path finder - compute cost of a path
-int StepCost(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int StepCost(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
 	return 1;
 }
 
+
 //	--------------------------------------------------------------------------------
 /// Step path finder - check validity of a coordinate
-int StepValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int StepValid(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
-	if (parent == NULL)
+	if(parent == NULL)
 	{
 		return TRUE;
 	}
@@ -2114,19 +2056,19 @@ int StepValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *poin
 	int iFlags = finder->GetInfo();
 	PlayerTypes ePlayer = (PlayerTypes)(iFlags & 0xFF);
 
-	PlayerTypes eEnemy = *(PlayerTypes *)pointer;
+	PlayerTypes eEnemy = *(PlayerTypes*)pointer;
 
-	CvPlayer &thisPlayer = GET_PLAYER(ePlayer);
+	CvPlayer& thisPlayer = GET_PLAYER(ePlayer);
 
-	CvMap &kMap = GC.getMap();
-	CvPlot *pNewPlot = kMap.plotUnchecked(node->m_iX, node->m_iY);
+	CvMap& kMap = GC.getMap();
+	CvPlot* pNewPlot = kMap.plotUnchecked(node->m_iX, node->m_iY);
 
-	if (kMap.plotUnchecked(parent->m_iX, parent->m_iY)->getArea() != pNewPlot->getArea())
+	if(kMap.plotUnchecked(parent->m_iX, parent->m_iY)->getArea() != pNewPlot->getArea())
 	{
 		return FALSE;
 	}
 
-	if (pNewPlot->isImpassable() || pNewPlot->isMountain())
+	if(pNewPlot->isImpassable() || pNewPlot->isMountain())
 	{
 		return FALSE;
 	}
@@ -2143,15 +2085,15 @@ int StepValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *poin
 	PlayerTypes ePlotOwnerPlayer = pNewPlot->getOwner();
 	if (ePlotOwnerPlayer != NO_PLAYER && ePlotOwnerPlayer != eEnemy && !pNewPlot->IsFriendlyTerritory(ePlayer))
 	{
-		CvPlayer &plotOwnerPlayer = GET_PLAYER(ePlotOwnerPlayer);
+		CvPlayer& plotOwnerPlayer = GET_PLAYER(ePlotOwnerPlayer);
 		bool bPlotOwnerIsMinor = plotOwnerPlayer.isMinorCiv();
 
-		if (!bPlotOwnerIsMinor)
+		if(!bPlotOwnerIsMinor)
 		{
 			TeamTypes eMyTeam = thisPlayer.getTeam();
 			TeamTypes ePlotOwnerTeam = plotOwnerPlayer.getTeam();
 
-			if (!atWar(eMyTeam, ePlotOwnerTeam))
+			if(!atWar(eMyTeam, ePlotOwnerTeam))
 			{
 				return FALSE;
 			}
@@ -2160,12 +2102,13 @@ int StepValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *poin
 
 	return TRUE;
 }
+
 
 //	--------------------------------------------------------------------------------
 /// Step path finder - check validity of a coordinate (special case that allows any area)
-int StepValidAnyArea(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int StepValidAnyArea(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
-	if (parent == NULL)
+	if(parent == NULL)
 	{
 		return TRUE;
 	}
@@ -2173,19 +2116,19 @@ int StepValidAnyArea(CvAStarNode *parent, CvAStarNode *node, int data, const voi
 	int iFlags = finder->GetInfo();
 	PlayerTypes ePlayer = (PlayerTypes)(iFlags & 0xFF);
 
-	PlayerTypes eEnemy = *(PlayerTypes *)pointer;
+	PlayerTypes eEnemy = *(PlayerTypes*)pointer;
 
-	CvPlayer &thisPlayer = GET_PLAYER(ePlayer);
+	CvPlayer& thisPlayer = GET_PLAYER(ePlayer);
 
-	CvMap &kMap = GC.getMap();
-	CvPlot *pNewPlot = kMap.plotUnchecked(node->m_iX, node->m_iY);
+	CvMap& kMap = GC.getMap();
+	CvPlot* pNewPlot = kMap.plotUnchecked(node->m_iX, node->m_iY);
 
-	// if(kMap.plotUnchecked(parent->m_iX, parent->m_iY)->getArea() != pNewPlot->getArea())
+	//if(kMap.plotUnchecked(parent->m_iX, parent->m_iY)->getArea() != pNewPlot->getArea())
 	//{
 	//	return FALSE;
-	// }
+	//}
 
-	if (pNewPlot->isImpassable())
+	if(pNewPlot->isImpassable())
 	{
 		return FALSE;
 	}
@@ -2202,15 +2145,15 @@ int StepValidAnyArea(CvAStarNode *parent, CvAStarNode *node, int data, const voi
 	PlayerTypes ePlotOwnerPlayer = pNewPlot->getOwner();
 	if (ePlotOwnerPlayer != NO_PLAYER && ePlotOwnerPlayer != eEnemy && !pNewPlot->IsFriendlyTerritory(ePlayer))
 	{
-		CvPlayer &plotOwnerPlayer = GET_PLAYER(ePlotOwnerPlayer);
+		CvPlayer& plotOwnerPlayer = GET_PLAYER(ePlotOwnerPlayer);
 		bool bPlotOwnerIsMinor = plotOwnerPlayer.isMinorCiv();
 
-		if (!bPlotOwnerIsMinor)
+		if(!bPlotOwnerIsMinor)
 		{
 			TeamTypes eMyTeam = thisPlayer.getTeam();
 			TeamTypes ePlotOwnerTeam = plotOwnerPlayer.getTeam();
 
-			if (!atWar(eMyTeam, ePlotOwnerTeam))
+			if(!atWar(eMyTeam, ePlotOwnerTeam))
 			{
 				return FALSE;
 			}
@@ -2220,11 +2163,12 @@ int StepValidAnyArea(CvAStarNode *parent, CvAStarNode *node, int data, const voi
 	return TRUE;
 }
 
+
 //	--------------------------------------------------------------------------------
 /// Step path finder - add a new path
-int StepAdd(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int StepAdd(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
-	if (data == ASNC_INITIALADD)
+	if(data == ASNC_INITIALADD)
 	{
 		node->m_iData1 = 0;
 	}
@@ -2238,21 +2182,22 @@ int StepAdd(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointe
 	return 1;
 }
 
+
 //	--------------------------------------------------------------------------------
 /// Influence path finder - is this end point for the path valid?
-int InfluenceDestValid(int iToX, int iToY, const void *pointer, CvAStar *finder)
+int InfluenceDestValid(int iToX, int iToY, const void* pointer, CvAStar* finder)
 {
-	CvPlot *pFromPlot;
-	CvPlot *pToPlot;
+	CvPlot* pFromPlot;
+	CvPlot* pToPlot;
 
-	CvMap &kMap = GC.getMap();
+	CvMap& kMap = GC.getMap();
 	pFromPlot = kMap.plotUnchecked(finder->GetStartX(), finder->GetStartY());
 	pToPlot = kMap.plotUnchecked(iToX, iToY);
 
-	if (pointer)
+	if(pointer)
 	{
-		int iRange = abs(*(int *)pointer);
-		if (plotDistance(pFromPlot->getX(), pFromPlot->getY(), pToPlot->getX(), pToPlot->getY()) > iRange)
+		int iRange = abs(*(int*)pointer);
+		if(plotDistance(pFromPlot->getX(),pFromPlot->getY(),pToPlot->getX(),pToPlot->getY()) > iRange)
 		{
 			return FALSE;
 		}
@@ -2260,6 +2205,7 @@ int InfluenceDestValid(int iToX, int iToY, const void *pointer, CvAStar *finder)
 
 	return TRUE;
 }
+
 
 //	--------------------------------------------------------------------------------
 /// Influence path finder - determine heuristic cost
@@ -2270,39 +2216,39 @@ int InfluenceHeuristic(int iFromX, int iFromY, int iToX, int iToY)
 
 //	--------------------------------------------------------------------------------
 /// Influence path finder - compute cost of a path
-int InfluenceCost(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int InfluenceCost(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
 	int iCost = 0;
 	bool bDifferentOwner = false;
-	if (parent->m_pParent || GC.getUSE_FIRST_RING_INFLUENCE_TERRAIN_COST())
+	if(parent->m_pParent || GC.getUSE_FIRST_RING_INFLUENCE_TERRAIN_COST())
 	{
-		CvMap &kMap = GC.getMap();
-		CvPlot *pFromPlot = kMap.plotUnchecked(parent->m_iX, parent->m_iY);
-		CvPlot *pToPlot = kMap.plotUnchecked(node->m_iX, node->m_iY);
-		CvPlot *pSourcePlot = kMap.plotUnchecked(finder->GetStartX(), finder->GetStartY());
+		CvMap& kMap = GC.getMap();
+		CvPlot* pFromPlot = kMap.plotUnchecked(parent->m_iX, parent->m_iY);
+		CvPlot* pToPlot = kMap.plotUnchecked(node->m_iX, node->m_iY);
+		CvPlot* pSourcePlot = kMap.plotUnchecked(finder->GetStartX(), finder->GetStartY());
 
 		int iRange = 0;
-		if (pointer)
+		if(pointer)
 		{
-			iRange = *(int *)pointer;
+			iRange = *(int*)pointer;
 		}
-		if (iRange >= 0)
+		if(iRange >= 0)
 		{
-			if (pToPlot->getOwner() != NO_PLAYER && pSourcePlot->getOwner() != NO_PLAYER && pToPlot->getOwner() != pSourcePlot->getOwner())
+			if(pToPlot->getOwner() != NO_PLAYER && pSourcePlot->getOwner() != NO_PLAYER && pToPlot->getOwner() != pSourcePlot->getOwner())
 				bDifferentOwner = true;
 		}
 
-		if (pFromPlot->isRiverCrossing(directionXY(pFromPlot, pToPlot)))
+		if(pFromPlot->isRiverCrossing(directionXY(pFromPlot, pToPlot)))
 			iCost += GC.getINFLUENCE_RIVER_COST();
 
 		// Mountain Cost
-		if (pToPlot->isMountain())
+		if(pToPlot->isMountain())
 			iCost += GC.getINFLUENCE_MOUNTAIN_COST();
 		// Not a mountain - use the terrain cost
 		else
 		{
 			// Hill cost
-			if (pToPlot->isHills())
+			if(pToPlot->isHills())
 				iCost += GC.getINFLUENCE_HILL_COST();
 			iCost += GC.getTerrainInfo(pToPlot->getTerrainType())->getInfluenceCost();
 			iCost += ((pToPlot->getFeatureType() == NO_FEATURE) ? 0 : GC.getFeatureInfo(pToPlot->getFeatureType())->getInfluenceCost());
@@ -2312,8 +2258,8 @@ int InfluenceCost(CvAStarNode *parent, CvAStarNode *node, int data, const void *
 	{
 		iCost = 1;
 	}
-	iCost = std::max(1, iCost);
-	iCost = std::min(3, iCost);
+	iCost = std::max(1,iCost);
+	iCost = std::min(3,iCost);
 	if (bDifferentOwner)
 	{
 		iCost += 15;
@@ -2321,20 +2267,21 @@ int InfluenceCost(CvAStarNode *parent, CvAStarNode *node, int data, const void *
 	return iCost;
 }
 
+
 //	--------------------------------------------------------------------------------
 /// Influence path finder - check validity of a coordinate
-int InfluenceValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int InfluenceValid(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
-	CvPlot *pNewPlot;
+	CvPlot* pNewPlot;
 
-	if (parent == NULL)
+	if(parent == NULL)
 	{
 		return TRUE;
 	}
 
 	pNewPlot = GC.getMap().plotCheckInvalid(node->m_iX, node->m_iY);
 
-	if (pNewPlot == NULL)
+	if(pNewPlot == NULL)
 	{
 		return FALSE;
 	}
@@ -2344,17 +2291,18 @@ int InfluenceValid(CvAStarNode *parent, CvAStarNode *node, int data, const void 
 	return TRUE;
 }
 
+
 //	--------------------------------------------------------------------------------
 /// Influence path finder - add a new path
-int InfluenceAdd(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int InfluenceAdd(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
-	if (data == ASNC_INITIALADD)
+	if(data == ASNC_INITIALADD)
 	{
 		node->m_iData1 = 0;
 	}
 	else
 	{
-		node->m_iData1 = (parent->m_iData1 + 1 /*influenceCost(parent,node,data,pointer,finder)*/);
+		node->m_iData1 = (parent->m_iData1 + 1/*influenceCost(parent,node,data,pointer,finder)*/);
 	}
 
 	FAssertMsg(node->m_iData1 >= 0, "node->m_iData1 is expected to be non-negative (invalid Index)");
@@ -2362,86 +2310,72 @@ int InfluenceAdd(CvAStarNode *parent, CvAStarNode *node, int data, const void *p
 	return 1;
 }
 
+
 //	--------------------------------------------------------------------------------
 // Route - Return the x, y plot of the node that we want to access
-int RouteGetExtraChild(CvAStarNode *node, int iIndex, int &iX, int &iY, CvAStar *finder)
+int RouteGetExtraChild(CvAStarNode* node, int iIndex, int& iX, int& iY, CvAStar* finder)
 {
 	iX = -1;
 	iY = -1;
 
 	PlayerTypes ePlayer = ((PlayerTypes)(finder->GetInfo() & 0xFF));
-	CvPlayerAI &kPlayer = GET_PLAYER(ePlayer);
+	CvPlayerAI& kPlayer = GET_PLAYER(ePlayer);
 	TeamTypes eTeam = kPlayer.getTeam();
-	CvPlot *pPlot = GC.getMap().plotCheckInvalid(node->m_iX, node->m_iY);
+	CvPlot* pPlot = GC.getMap().plotCheckInvalid(node->m_iX, node->m_iY);
 
-	if (!pPlot)
+	if(!pPlot)
 	{
 		return 0;
 	}
 
-	CvCity *pCity = pPlot->getPlotCity();
+	CvCity* pCity = pPlot->getPlotCity();
 
 	// if there isn't a city there or the city isn't on our team
-	if (!pCity || pCity->getTeam() != eTeam)
+	if(!pCity || pCity->getTeam() != eTeam)
 	{
 		return 0;
 	}
 
 	int iValidCount = 0;
-	CvCityConnections *pCityConnections = kPlayer.GetCityConnections();
-	if (pCityConnections->IsEmpty())
-	{
-		return 0;
-	}
+	CvCityConnections* pCityConnections = kPlayer.GetCityConnections();
 
-	const uint uiNumCities = pCityConnections->m_aiCityPlotIDs.size();
 	uint uiFirstCityIndex = pCityConnections->GetIndexFromCity(pCity);
-	if (uiFirstCityIndex >= uiNumCities)
+	for(uint uiSecondCityIndex = 0; uiSecondCityIndex < pCityConnections->m_aiCityPlotIDs.size(); uiSecondCityIndex++)
 	{
-		return 0;
-	}
-
-	CvCity *pFirstCity = pCityConnections->GetCityFromIndex(uiFirstCityIndex);
-	if (!pFirstCity)
-	{
-		return 0;
-	}
-
-	for (uint uiSecondCityIndex = 0; uiSecondCityIndex < uiNumCities; uiSecondCityIndex++)
-	{
-		if (uiFirstCityIndex == uiSecondCityIndex)
+		if(uiFirstCityIndex == uiSecondCityIndex)
 		{
 			continue;
 		}
 
-		CvCityConnections::RouteInfo *pRouteInfo = pCityConnections->GetRouteInfo(uiFirstCityIndex, uiSecondCityIndex);
-		if (!pRouteInfo)
+		CvCityConnections::RouteInfo* pRouteInfo = pCityConnections->GetRouteInfo(uiFirstCityIndex, uiSecondCityIndex);
+		if(!pRouteInfo)
+		{
+			continue;
+		}
+
+		// get the two cities
+		CvCity* pFirstCity  = pCityConnections->GetCityFromIndex(uiFirstCityIndex);
+		CvCity* pSecondCity = pCityConnections->GetCityFromIndex(uiSecondCityIndex);
+
+		if(!pFirstCity || !pSecondCity)
 		{
 			continue;
 		}
 
 #if defined(MOD_EVENTS_CITY_CONNECTIONS)
-		if (!(pRouteInfo->m_cRouteState & CvCityConnections::HAS_INDIRECT_ROUTE))
+		if(pRouteInfo->m_cRouteState & CvCityConnections::HAS_INDIRECT_ROUTE)
 #else
-		if (!(pRouteInfo->m_cRouteState & CvCityConnections::HAS_WATER_ROUTE))
+		if(pRouteInfo->m_cRouteState & CvCityConnections::HAS_WATER_ROUTE)
 #endif
 		{
-			continue;
+			if(iValidCount == iIndex)
+			{
+				iX = pSecondCity->getX();
+				iY = pSecondCity->getY();
+				return 1;
+			}
+			iValidCount++;
 		}
-
-		CvCity *pSecondCity = pCityConnections->GetCityFromIndex(uiSecondCityIndex);
-		if (!pSecondCity)
-		{
-			continue;
-		}
-
-		if (iValidCount == iIndex)
-		{
-			iX = pSecondCity->getX();
-			iY = pSecondCity->getY();
-			return 1;
-		}
-		iValidCount++;
 	}
 
 	return 0;
@@ -2450,11 +2384,11 @@ int RouteGetExtraChild(CvAStarNode *node, int iIndex, int &iX, int &iY, CvAStar 
 //	---------------------------------------------------------------------------
 /// Route path finder - check validity of a coordinate
 /// This function does not require the global Tactical Analysis Map.
-int RouteValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int RouteValid(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
-	CvPlot *pNewPlot;
+	CvPlot* pNewPlot;
 
-	if (parent == NULL)
+	if(parent == NULL)
 	{
 		return TRUE;
 	}
@@ -2463,17 +2397,17 @@ int RouteValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *poi
 	PlayerTypes ePlayer = (PlayerTypes)(iFlags & 0xFF);
 	pNewPlot = GC.getMap().plotUnchecked(node->m_iX, node->m_iY);
 
-	CvPlayer &kPlayer = GET_PLAYER(ePlayer);
-	if ((iFlags & MOVE_ROUTE_ALLOW_UNEXPLORED) == 0 && !(pNewPlot->isRevealed(kPlayer.getTeam())))
+	CvPlayer& kPlayer = GET_PLAYER(ePlayer);
+	if((iFlags & MOVE_ROUTE_ALLOW_UNEXPLORED) == 0 && !(pNewPlot->isRevealed(kPlayer.getTeam())))
 	{
 		return FALSE;
 	}
 
-	if (kPlayer.GetPlayerTraits()->IsMoveFriendlyWoodsAsRoad())
+	if(kPlayer.GetPlayerTraits()->IsMoveFriendlyWoodsAsRoad())
 	{
-		if (pNewPlot->getOwner() == ePlayer)
+		if(pNewPlot->getOwner() == ePlayer)
 		{
-			if (pNewPlot->getFeatureType() == FEATURE_FOREST || pNewPlot->getFeatureType() == FEATURE_JUNGLE)
+			if(pNewPlot->getFeatureType() == FEATURE_FOREST || pNewPlot->getFeatureType() == FEATURE_JUNGLE)
 			{
 				return TRUE;
 			}
@@ -2481,30 +2415,30 @@ int RouteValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *poi
 	}
 
 	RouteTypes eRouteType = pNewPlot->getRouteType();
-	if (eRouteType == NO_ROUTE)
+	if(eRouteType == NO_ROUTE)
 	{
 		return FALSE;
 	}
 
-	if (pNewPlot->IsRoutePillaged())
+	if(pNewPlot->IsRoutePillaged())
 	{
 		return FALSE;
 	}
 
-	if (!pNewPlot->IsFriendlyTerritory(ePlayer))
+	if(!pNewPlot->IsFriendlyTerritory(ePlayer))
 	{
 		PlayerTypes ePlotOwnerPlayer = pNewPlot->getOwner();
-		if (ePlotOwnerPlayer != NO_PLAYER)
+		if(ePlotOwnerPlayer != NO_PLAYER)
 		{
 			PlayerTypes eMajorPlayer = NO_PLAYER;
 			PlayerTypes eMinorPlayer = NO_PLAYER;
-			CvPlayer &kPlotOwner = GET_PLAYER(ePlotOwnerPlayer);
-			if (kPlayer.isMinorCiv() && !kPlotOwner.isMinorCiv())
+			CvPlayer& kPlotOwner = GET_PLAYER(ePlotOwnerPlayer);
+			if(kPlayer.isMinorCiv() && !kPlotOwner.isMinorCiv())
 			{
 				eMajorPlayer = ePlotOwnerPlayer;
 				eMinorPlayer = ePlayer;
 			}
-			else if (kPlotOwner.isMinorCiv() && !kPlayer.isMinorCiv())
+			else if(kPlotOwner.isMinorCiv() && !kPlayer.isMinorCiv())
 			{
 				eMajorPlayer = ePlayer;
 				eMinorPlayer = ePlotOwnerPlayer;
@@ -2514,30 +2448,30 @@ int RouteValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *poi
 				return FALSE;
 			}
 
-			if (!GET_PLAYER(eMinorPlayer).GetMinorCivAI()->IsActiveQuestForPlayer(eMajorPlayer, MINOR_CIV_QUEST_ROUTE))
+			if(!GET_PLAYER(eMinorPlayer).GetMinorCivAI()->IsActiveQuestForPlayer(eMajorPlayer, MINOR_CIV_QUEST_ROUTE))
 			{
 				return FALSE;
 			}
 		}
 	}
 
-	if (finder->GetInfo() & MOVE_ANY_ROUTE)
+	if(finder->GetInfo() & MOVE_ANY_ROUTE)
 	{
 #if defined(MOD_EVENTS_CITY_CONNECTIONS)
 		// Cities always have the best route, which permits "harbour to harbour" connections before The Wheel
-		if (pNewPlot->isCity())
+		if(pNewPlot->isCity())
 		{
 			return TRUE;
 		}
 #endif
 
 		// if the player can't build
-		if (kPlayer.getBestRoute() == NO_ROUTE)
+		if(kPlayer.getBestRoute() == NO_ROUTE)
 		{
 			return FALSE;
 		}
 
-		if (eRouteType != NO_ROUTE)
+		if(eRouteType != NO_ROUTE)
 		{
 			return TRUE;
 		}
@@ -2548,7 +2482,7 @@ int RouteValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *poi
 		iRoute = iRoute >> 8;
 		iRoute = iRoute - 1;
 		RouteTypes eRequiredRoute = (RouteTypes)(iRoute);
-		if (eRouteType == eRequiredRoute)
+		if(eRouteType == eRequiredRoute)
 		{
 			return TRUE;
 		}
@@ -2560,83 +2494,77 @@ int RouteValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *poi
 //	---------------------------------------------------------------------------
 // Route - find the number of additional children. In this case, the node is at a city, push all other cities that the city has a water connection to
 // This function does not require the global Tactical Analysis Map.
-int RouteGetNumExtraChildren(CvAStarNode *node, CvAStar *finder)
+int RouteGetNumExtraChildren(CvAStarNode* node,  CvAStar* finder)
 {
 	PlayerTypes ePlayer = ((PlayerTypes)(finder->GetInfo() & 0xFF));
-	CvPlayerAI &kPlayer = GET_PLAYER(ePlayer);
+	CvPlayerAI& kPlayer = GET_PLAYER(ePlayer);
 	TeamTypes eTeam = kPlayer.getTeam();
-	CvPlot *pPlot = GC.getMap().plotCheckInvalid(node->m_iX, node->m_iY);
+	CvPlot* pPlot = GC.getMap().plotCheckInvalid(node->m_iX, node->m_iY);
 
-	if (!pPlot)
+	if(!pPlot)
 	{
 		return 0;
 	}
 
 	// slewis - don't allow the minor civ to use harbors
-	if (kPlayer.isMinorCiv())
+	if(kPlayer.isMinorCiv())
 	{
 		return 0;
 	}
 
-	CvCityConnections *pCityConnections = kPlayer.GetCityConnections();
-	if (pCityConnections->IsEmpty())
+	CvCityConnections* pCityConnections = kPlayer.GetCityConnections();
+	if(pCityConnections->IsEmpty())
 	{
 		return 0;
 	}
 
 	int iResultNum = 0;
 
-	CvCity *pCity = pPlot->getPlotCity();
+	CvCity* pCity = pPlot->getPlotCity();
 
 	// if there isn't a city there or the city isn't on our team
-	if (!pCity || pCity->getTeam() != eTeam)
+	if(!pCity || pCity->getTeam() != eTeam)
 	{
 		return 0;
 	}
 
-	const uint uiNumCities = pCityConnections->m_aiCityPlotIDs.size();
 	uint uiFirstCityIndex = pCityConnections->GetIndexFromCity(pCity);
-	if (uiFirstCityIndex >= uiNumCities)
+	if(uiFirstCityIndex >= pCityConnections->m_aiCityPlotIDs.size())
 	{
 		CvAssertMsg(false, "City index out of bounds");
 		return 0;
 	}
 
-	CvCity *pFirstCity = pCityConnections->GetCityFromIndex(uiFirstCityIndex);
-	if (!pFirstCity)
+	for(uint uiSecondCityIndex = 0; uiSecondCityIndex < pCityConnections->m_aiCityPlotIDs.size(); uiSecondCityIndex++)
 	{
-		return 0;
-	}
-
-	for (uint uiSecondCityIndex = 0; uiSecondCityIndex < uiNumCities; uiSecondCityIndex++)
-	{
-		if (uiFirstCityIndex == uiSecondCityIndex)
+		if(uiFirstCityIndex == uiSecondCityIndex)
 		{
 			continue;
 		}
 
-		CvCityConnections::RouteInfo *pRouteInfo = pCityConnections->GetRouteInfo(uiFirstCityIndex, uiSecondCityIndex);
-		if (!pRouteInfo)
+		CvCityConnections::RouteInfo* pRouteInfo = pCityConnections->GetRouteInfo(uiFirstCityIndex, uiSecondCityIndex);
+		if(!pRouteInfo)
+		{
+			continue;
+		}
+
+		// get the two cities
+		CvCity* pFirstCity  = pCityConnections->GetCityFromIndex(uiFirstCityIndex);
+		CvCity* pSecondCity = pCityConnections->GetCityFromIndex(uiSecondCityIndex);
+
+		if(!pFirstCity || !pSecondCity)
 		{
 			continue;
 		}
 
 #if defined(MOD_EVENTS_CITY_CONNECTIONS)
-		if (!(pRouteInfo->m_cRouteState & CvCityConnections::HAS_INDIRECT_ROUTE))
+		if(pRouteInfo->m_cRouteState & CvCityConnections::HAS_INDIRECT_ROUTE)
 #else
-		if (!(pRouteInfo->m_cRouteState & CvCityConnections::HAS_WATER_ROUTE))
+		if(pRouteInfo->m_cRouteState & CvCityConnections::HAS_WATER_ROUTE)
 #endif
 		{
-			continue;
+			iResultNum++;
 		}
-
-		CvCity *pSecondCity = pCityConnections->GetCityFromIndex(uiSecondCityIndex);
-		if (!pSecondCity)
-		{
-			continue;
-		}
-
-		iResultNum++;
 	}
 
 	return iResultNum;
@@ -2644,11 +2572,11 @@ int RouteGetNumExtraChildren(CvAStarNode *node, CvAStar *finder)
 
 //	--------------------------------------------------------------------------------
 /// Water route valid finder - check the validity of a coordinate
-int WaterRouteValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int WaterRouteValid(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
-	CvPlot *pNewPlot;
+	CvPlot* pNewPlot;
 
-	if (parent == NULL)
+	if(parent == NULL)
 	{
 		return TRUE;
 	}
@@ -2658,7 +2586,7 @@ int WaterRouteValid(CvAStarNode *parent, CvAStarNode *node, int data, const void
 
 	pNewPlot = GC.getMap().plotUnchecked(node->m_iX, node->m_iY);
 
-	if (!(pNewPlot->isRevealed(eTeam)))
+	if(!(pNewPlot->isRevealed(eTeam)))
 	{
 		return FALSE;
 	}
@@ -2666,14 +2594,14 @@ int WaterRouteValid(CvAStarNode *parent, CvAStarNode *node, int data, const void
 #if defined(MOD_GLOBAL_PASSABLE_FORTS)
 	if (pNewPlot->isFriendlyCityOrPassableImprovement(ePlayer, true))
 #else
-	CvCity *pCity = pNewPlot->getPlotCity();
-	if (pCity && pCity->getTeam() == eTeam)
+	CvCity* pCity = pNewPlot->getPlotCity();
+	if(pCity && pCity->getTeam() == eTeam)
 #endif
 	{
 		return TRUE;
 	}
 
-	if (pNewPlot->isWater())
+	if(pNewPlot->isWater())
 	{
 		return TRUE;
 	}
@@ -2683,9 +2611,9 @@ int WaterRouteValid(CvAStarNode *parent, CvAStarNode *node, int data, const void
 
 //	--------------------------------------------------------------------------------
 /// Build route cost
-int BuildRouteCost(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int BuildRouteCost(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
-	CvPlot *pPlot = GC.getMap().plotUnchecked(node->m_iX, node->m_iY);
+	CvPlot* pPlot = GC.getMap().plotUnchecked(node->m_iX, node->m_iY);
 	int iFlags = finder->GetInfo();
 	PlayerTypes ePlayer = (PlayerTypes)(iFlags & 0xFF);
 	TeamTypes eTeam = GET_PLAYER(ePlayer).getTeam();
@@ -2695,10 +2623,10 @@ int BuildRouteCost(CvAStarNode *parent, CvAStarNode *node, int data, const void 
 	iRoute = iRoute - 1;
 	RouteTypes eRoute = (RouteTypes)(iRoute);
 
-	if (pPlot->getRouteType() != NO_ROUTE)
+	if(pPlot->getRouteType() != NO_ROUTE)
 	{
 		int iReturnValue = PATH_BUILD_ROUTE_EXISTING_ROUTE_WEIGHT;
-		if (pPlot->getRouteType() == eRoute)
+		if(pPlot->getRouteType() == eRoute)
 		{
 			iReturnValue = 1;
 		}
@@ -2711,13 +2639,13 @@ int BuildRouteCost(CvAStarNode *parent, CvAStarNode *node, int data, const void 
 	int iMovementCost = ((pPlot->getFeatureType() == NO_FEATURE) ? GC.getTerrainInfo(pPlot->getTerrainType())->getMovementCost() : GC.getFeatureInfo(pPlot->getFeatureType())->getMovementCost());
 
 	// calculate the max value based on how much of a movement increase we get
-	if (iMovementCost + 1 != 0)
+	if(iMovementCost + 1 != 0)
 	{
 		iMaxValue = iMaxValue / 2 + iMaxValue / (iMovementCost + 1);
 	}
 
 	// if the tile already been tagged for building a road, then provide a discount
-	if (pPlot->GetBuilderAIScratchPadTurn() == GC.getGame().getGameTurn() && pPlot->GetBuilderAIScratchPadPlayer() == ePlayer)
+	if(pPlot->GetBuilderAIScratchPadTurn() == GC.getGame().getGameTurn() && pPlot->GetBuilderAIScratchPadPlayer() == ePlayer)
 	{
 		iMaxValue = (int)(iMaxValue * PATH_BUILD_ROUTE_ALREADY_FLAGGED_DISCOUNT);
 	}
@@ -2727,11 +2655,11 @@ int BuildRouteCost(CvAStarNode *parent, CvAStarNode *node, int data, const void 
 
 //	--------------------------------------------------------------------------------
 /// Build Route path finder - check validity of a coordinate
-int BuildRouteValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int BuildRouteValid(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
-	CvPlot *pNewPlot;
+	CvPlot* pNewPlot;
 
-	if (parent == NULL)
+	if(parent == NULL)
 	{
 		return TRUE;
 	}
@@ -2739,37 +2667,37 @@ int BuildRouteValid(CvAStarNode *parent, CvAStarNode *node, int data, const void
 	int iFlags = finder->GetInfo();
 	PlayerTypes ePlayer = (PlayerTypes)(iFlags & 0xFF);
 
-	CvPlayer &thisPlayer = GET_PLAYER(ePlayer);
+	CvPlayer& thisPlayer = GET_PLAYER(ePlayer);
 	bool bThisPlayerIsMinor = thisPlayer.isMinorCiv();
 
 	pNewPlot = GC.getMap().plotUnchecked(node->m_iX, node->m_iY);
-	if (!bThisPlayerIsMinor && !(pNewPlot->isRevealed(thisPlayer.getTeam())))
+	if(!bThisPlayerIsMinor && !(pNewPlot->isRevealed(thisPlayer.getTeam())))
 	{
 		return FALSE;
 	}
 
-	if (pNewPlot->isWater())
+	if(pNewPlot->isWater())
 	{
 		return FALSE;
 	}
 
-	if (pNewPlot->isImpassable() || pNewPlot->isMountain())
+	if(pNewPlot->isImpassable() || pNewPlot->isMountain())
 	{
 		return FALSE;
 	}
 
 	PlayerTypes ePlotOwnerPlayer = pNewPlot->getOwner();
-	if (ePlotOwnerPlayer != NO_PLAYER && !pNewPlot->IsFriendlyTerritory(ePlayer))
+	if(ePlotOwnerPlayer != NO_PLAYER && !pNewPlot->IsFriendlyTerritory(ePlayer))
 	{
 		PlayerTypes eMajorPlayer = NO_PLAYER;
 		PlayerTypes eMinorPlayer = NO_PLAYER;
 		bool bPlotOwnerIsMinor = GET_PLAYER(ePlotOwnerPlayer).isMinorCiv();
-		if (bThisPlayerIsMinor && !bPlotOwnerIsMinor)
+		if(bThisPlayerIsMinor && !bPlotOwnerIsMinor)
 		{
 			eMajorPlayer = ePlotOwnerPlayer;
 			eMinorPlayer = ePlayer;
 		}
-		else if (bPlotOwnerIsMinor && !bThisPlayerIsMinor)
+		else if(bPlotOwnerIsMinor && !bThisPlayerIsMinor)
 		{
 			eMajorPlayer = ePlayer;
 			eMinorPlayer = ePlotOwnerPlayer;
@@ -2779,7 +2707,7 @@ int BuildRouteValid(CvAStarNode *parent, CvAStarNode *node, int data, const void
 			return FALSE;
 		}
 
-		if (!GET_PLAYER(eMinorPlayer).GetMinorCivAI()->IsActiveQuestForPlayer(eMajorPlayer, MINOR_CIV_QUEST_ROUTE))
+		if(!GET_PLAYER(eMinorPlayer).GetMinorCivAI()->IsActiveQuestForPlayer(eMajorPlayer, MINOR_CIV_QUEST_ROUTE))
 		{
 			return FALSE;
 		}
@@ -2788,17 +2716,18 @@ int BuildRouteValid(CvAStarNode *parent, CvAStarNode *node, int data, const void
 	return TRUE;
 }
 
+
 //	--------------------------------------------------------------------------------
 /// Area path finder - check validity of a coordinate
-int AreaValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int AreaValid(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
-	if (parent == NULL)
+	if(parent == NULL)
 	{
 		return TRUE;
 	}
 
-	CvMap &kMap = GC.getMap();
-	if (kMap.plotUnchecked(parent->m_iX, parent->m_iY)->isImpassable() != kMap.plotUnchecked(node->m_iX, node->m_iY)->isImpassable())
+	CvMap& kMap = GC.getMap();
+	if(kMap.plotUnchecked(parent->m_iX, parent->m_iY)->isImpassable() != kMap.plotUnchecked(node->m_iX, node->m_iY)->isImpassable())
 	{
 		return FALSE;
 	}
@@ -2806,11 +2735,12 @@ int AreaValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *poin
 	return ((kMap.plotUnchecked(parent->m_iX, parent->m_iY)->isWater() == kMap.plotUnchecked(node->m_iX, node->m_iY)->isWater()) ? TRUE : FALSE);
 }
 
+
 //	--------------------------------------------------------------------------------
 /// Area path finder - callback routine when node added to open/closed list
-int JoinArea(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int JoinArea(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
-	if (data == ASNL_ADDCLOSED)
+	if(data == ASNL_ADDCLOSED)
 	{
 		GC.getMap().plotUnchecked(node->m_iX, node->m_iY)->setArea(finder->GetInfo());
 	}
@@ -2818,30 +2748,33 @@ int JoinArea(CvAStarNode *parent, CvAStarNode *node, int data, const void *point
 	return 1;
 }
 
+
 //	--------------------------------------------------------------------------------
 /// Area path finder - check validity of a coordinate
-int LandmassValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int LandmassValid(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
-	if (parent == NULL)
+	if(parent == NULL)
 	{
 		return TRUE;
 	}
 
-	CvMap &kMap = GC.getMap();
+	CvMap& kMap = GC.getMap();
 	return ((kMap.plotUnchecked(parent->m_iX, parent->m_iY)->isWater() == kMap.plotUnchecked(node->m_iX, node->m_iY)->isWater()) ? TRUE : FALSE);
 }
 
+
 //	--------------------------------------------------------------------------------
 /// Area path finder - callback routine when node added to open/closed list
-int JoinLandmass(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int JoinLandmass(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
-	if (data == ASNL_ADDCLOSED)
+	if(data == ASNL_ADDCLOSED)
 	{
 		GC.getMap().plotUnchecked(node->m_iX, node->m_iY)->setLandmass(finder->GetInfo());
 	}
 
 	return 1;
 }
+
 
 // DERIVED CLASSES (which have more convenient ways to access our various pathfinders)
 
@@ -2857,12 +2790,14 @@ CvTwoLayerPathFinder::CvTwoLayerPathFinder()
 /// Destructor
 CvTwoLayerPathFinder::~CvTwoLayerPathFinder()
 {
+	CvAStar::DeInit();
+
 	DeInit();
 }
 
 //	--------------------------------------------------------------------------------
 /// Allocate memory, zero variables
-void CvTwoLayerPathFinder::Initialize(int iColumns, int iRows, bool bWrapX, bool bWrapY, CvAPointFunc IsPathDestFunc, CvAPointFunc DestValidFunc, CvAHeuristic HeuristicFunc, CvAStarFunc CostFunc, CvAStarFunc ValidFunc, CvAStarFunc NotifyChildFunc, CvAStarFunc NotifyListFunc, CvABegin InitializeFunc, CvAEnd UninitializeFunc, const void *pData)
+void CvTwoLayerPathFinder::Initialize(int iColumns, int iRows, bool bWrapX, bool bWrapY, CvAPointFunc IsPathDestFunc, CvAPointFunc DestValidFunc, CvAHeuristic HeuristicFunc, CvAStarFunc CostFunc, CvAStarFunc ValidFunc, CvAStarFunc NotifyChildFunc, CvAStarFunc NotifyListFunc, CvABegin InitializeFunc, CvAEnd UninitializeFunc, const void* pData)
 {
 	int iI, iJ;
 
@@ -2870,11 +2805,11 @@ void CvTwoLayerPathFinder::Initialize(int iColumns, int iRows, bool bWrapX, bool
 
 	CvAStar::Initialize(iColumns, iRows, bWrapX, bWrapY, IsPathDestFunc, DestValidFunc, HeuristicFunc, CostFunc, ValidFunc, NotifyChildFunc, NotifyListFunc, NULL, NULL, InitializeFunc, UninitializeFunc, pData);
 
-	m_ppaaPartialMoveNodes = FNEW(CvAStarNode *[m_iColumns], c_eCiv5GameplayDLL, 0);
-	for (iI = 0; iI < m_iColumns; iI++)
+	m_ppaaPartialMoveNodes = FNEW(CvAStarNode*[m_iColumns], c_eCiv5GameplayDLL, 0);
+	for(iI = 0; iI < m_iColumns; iI++)
 	{
 		m_ppaaPartialMoveNodes[iI] = FNEW(CvAStarNode[m_iRows], c_eCiv5GameplayDLL, 0);
-		for (iJ = 0; iJ < m_iRows; iJ++)
+		for(iJ = 0; iJ < m_iRows; iJ++)
 		{
 			m_ppaaPartialMoveNodes[iI][iJ].m_iX = iI;
 			m_ppaaPartialMoveNodes[iI][iJ].m_iY = iJ;
@@ -2888,9 +2823,9 @@ void CvTwoLayerPathFinder::DeInit()
 {
 	CvAStar::DeInit();
 
-	if (m_ppaaPartialMoveNodes != NULL)
+	if(m_ppaaPartialMoveNodes != NULL)
 	{
-		for (int iI = 0; iI < m_iColumns; iI++)
+		for(int iI = 0; iI < m_iColumns; iI++)
 		{
 			SAFE_DELETE_ARRAY(m_ppaaPartialMoveNodes[iI]);
 		}
@@ -2901,29 +2836,29 @@ void CvTwoLayerPathFinder::DeInit()
 
 //	--------------------------------------------------------------------------------
 /// Return a node from the second layer of A-star nodes (for the partial moves)
-CvAStarNode *CvTwoLayerPathFinder::GetPartialMoveNode(int iCol, int iRow)
+CvAStarNode* CvTwoLayerPathFinder::GetPartialMoveNode(int iCol, int iRow)
 {
 	return &(m_ppaaPartialMoveNodes[iCol][iRow]);
 }
 
 //	--------------------------------------------------------------------------------
 /// Return the furthest plot we can get to this turn that is on the path
-CvPlot *CvTwoLayerPathFinder::GetPathEndTurnPlot() const
+CvPlot* CvTwoLayerPathFinder::GetPathEndTurnPlot() const
 {
-	CvAStarNode *pNode;
+	CvAStarNode* pNode;
 
 	pNode = m_pBest;
 
-	if (NULL != pNode)
+	if(NULL != pNode)
 	{
-		if ((pNode->m_pParent == NULL) || (pNode->m_iData2 == 1))
+		if((pNode->m_pParent == NULL) || (pNode->m_iData2 == 1))
 		{
 			return GC.getMap().plotUnchecked(pNode->m_iX, pNode->m_iY);
 		}
 
-		while (pNode->m_pParent != NULL)
+		while(pNode->m_pParent != NULL)
 		{
-			if (pNode->m_pParent->m_iData2 == 1)
+			if(pNode->m_pParent->m_iData2 == 1)
 			{
 				return GC.getMap().plotUnchecked(pNode->m_pParent->m_iX, pNode->m_pParent->m_iY);
 			}
@@ -2939,19 +2874,19 @@ CvPlot *CvTwoLayerPathFinder::GetPathEndTurnPlot() const
 
 //	--------------------------------------------------------------------------------
 // Path logging
-static void LogPathGeneration(const CvUnit *pkUnit, CvString &strMsg)
+static void LogPathGeneration(const CvUnit *pkUnit, CvString& strMsg)
 {
-	if (GC.getLogging() && GC.getAILogging() && pkUnit)
+	if(GC.getLogging() && GC.getAILogging() && pkUnit)
 	{
 		CvString strOutBuf;
 		CvString strBaseString;
 
-		CvPlayer &kPlayer = GET_PLAYER(pkUnit->getOwner());
-		const char *pszPlayerName = kPlayer.getCivilizationShortDescription();
-		FILogFile *pLog = LOGFILEMGR.GetLog((gDLL->IsGameCoreThread()) ? "AStar_GC.log" : "AStar_APP.log", FILogFile::kDontTimeStamp, "Game Turn, Player, Unit, From X, From Y, To X, To Y, Info, Checksum");
+		CvPlayer& kPlayer = GET_PLAYER(pkUnit->getOwner());
+		const char* pszPlayerName = kPlayer.getCivilizationShortDescription();
+		FILogFile* pLog = LOGFILEMGR.GetLog((gDLL->IsGameCoreThread())?"AStar_GC.log":"AStar_APP.log", FILogFile::kDontTimeStamp, "Game Turn, Player, Unit, From X, From Y, To X, To Y, Info, Checksum");
 
 		// Get the leading info for this line
-		strBaseString.Format("%03d, %s, UnitID: %d, ", GC.getGame().getElapsedGameTurns(), (pszPlayerName) ? pszPlayerName : "?", pkUnit->GetID());
+		strBaseString.Format("%03d, %s, UnitID: %d, ", GC.getGame().getElapsedGameTurns(), (pszPlayerName)?pszPlayerName:"?", pkUnit->GetID());
 		strOutBuf = strBaseString + strMsg;
 		pLog->Msg(strOutBuf);
 	}
@@ -2959,27 +2894,27 @@ static void LogPathGeneration(const CvUnit *pkUnit, CvString &strMsg)
 
 //	--------------------------------------------------------------------------------
 /// Generate a path, using the supplied unit as the data
-bool CvTwoLayerPathFinder::GenerateUnitPath(const CvUnit *pkUnit, int iXstart, int iYstart, int iXdest, int iYdest, int iInfo /*= 0*/, bool bReuse /*= false*/)
+bool CvTwoLayerPathFinder::GenerateUnitPath(const CvUnit* pkUnit, int iXstart, int iYstart, int iXdest, int iYdest, int iInfo /*= 0*/, bool bReuse /*= false*/)
 {
 	if (pkUnit)
 	{
 		CvAssert(gDLL->IsGameCoreThread() || !gDLL->IsGameCoreExecuting());
 		SetData(pkUnit);
 		bool bResult = GeneratePath(iXstart, iYstart, iXdest, iYdest, iInfo, bReuse);
-		if (GC.getLogging() && GC.getAILogging())
+		if(GC.getLogging() && GC.getAILogging())
 		{
 			CvString strLogString;
 			uint uiChecksum = CRC_INIT;
 			// Loop through the nodes and make a checksum
-			CvAStarNode *pNode = GetLastNode();
+			CvAStarNode* pNode = GetLastNode();
 
 			// Starting at the end, loop until we find a plot from this owner
-			while (pNode != NULL)
+			while(pNode != NULL)
 			{
 				// Just do the X/Y for now
-				uiChecksum = g_CRC32.Calc(&pNode->m_iX, sizeof(pNode->m_iX), uiChecksum);
-				uiChecksum = g_CRC32.Calc(&pNode->m_iY, sizeof(pNode->m_iY), uiChecksum);
-
+				uiChecksum = g_CRC32.Calc( &pNode->m_iX, sizeof( pNode->m_iX ), uiChecksum );
+				uiChecksum = g_CRC32.Calc( &pNode->m_iY, sizeof( pNode->m_iY ), uiChecksum );
+		
 				pNode = pNode->m_pParent;
 			}
 
@@ -2997,22 +2932,22 @@ bool CvTwoLayerPathFinder::GenerateUnitPath(const CvUnit *pkUnit, int iXstart, i
 
 //	--------------------------------------------------------------------------------
 /// Get distance between two plots on same land mass (return -1 if plots are in different areas)
-int CvStepPathFinder::GetStepDistanceBetweenPoints(PlayerTypes ePlayer, PlayerTypes eEnemy, CvPlot *pStartPlot, CvPlot *pEndPlot)
+int CvStepPathFinder::GetStepDistanceBetweenPoints(PlayerTypes ePlayer, PlayerTypes eEnemy, CvPlot* pStartPlot, CvPlot* pEndPlot)
 {
-	CvAStarNode *pPathfinderNode;
+	CvAStarNode* pPathfinderNode;
 
-	if (pStartPlot == NULL || pEndPlot == NULL || pStartPlot->getArea() != pEndPlot->getArea())
+	if(pStartPlot == NULL || pEndPlot == NULL || pStartPlot->getArea() != pEndPlot->getArea())
 	{
 		return -1;
 	}
 
 	SetData(&eEnemy);
 	bool bPathfinderSuccess = GeneratePath(pStartPlot->getX(), pStartPlot->getY(), pEndPlot->getX(), pEndPlot->getY(), ePlayer, false);
-	if (bPathfinderSuccess)
+	if(bPathfinderSuccess)
 	{
 		pPathfinderNode = GetLastNode();
 
-		if (pPathfinderNode != NULL)
+		if(pPathfinderNode != NULL)
 		{
 			return pPathfinderNode->m_iData1;
 		}
@@ -3023,9 +2958,9 @@ int CvStepPathFinder::GetStepDistanceBetweenPoints(PlayerTypes ePlayer, PlayerTy
 
 //	--------------------------------------------------------------------------------
 /// Check for existence of step path between two points
-bool CvStepPathFinder::DoesPathExist(PlayerTypes ePlayer, PlayerTypes eEnemy, CvPlot *pStartPlot, CvPlot *pEndPlot)
+bool CvStepPathFinder::DoesPathExist(PlayerTypes ePlayer, PlayerTypes eEnemy, CvPlot* pStartPlot, CvPlot* pEndPlot)
 {
-	if (pStartPlot == NULL || pEndPlot == NULL || pStartPlot->getArea() != pEndPlot->getArea())
+	if(pStartPlot == NULL || pEndPlot == NULL || pStartPlot->getArea() != pEndPlot->getArea())
 	{
 		return false;
 	}
@@ -3036,26 +2971,26 @@ bool CvStepPathFinder::DoesPathExist(PlayerTypes ePlayer, PlayerTypes eEnemy, Cv
 
 //	--------------------------------------------------------------------------------
 /// Returns the last plot along the step path owned by a specific player
-CvPlot *CvStepPathFinder::GetLastOwnedPlot(PlayerTypes ePlayer, PlayerTypes eEnemy, CvPlot *pStartPlot, CvPlot *pEndPlot) const
+CvPlot* CvStepPathFinder::GetLastOwnedPlot(PlayerTypes ePlayer, PlayerTypes eEnemy, CvPlot* pStartPlot, CvPlot* pEndPlot) const
 {
-	CvAStarNode *pNode;
+	CvAStarNode* pNode;
 	int iNumSteps;
 
 	// Generate step path
 	iNumSteps = GC.getStepFinder().GetStepDistanceBetweenPoints(ePlayer, eEnemy, pStartPlot, pEndPlot);
-	if (iNumSteps != -1)
+	if(iNumSteps != -1)
 	{
 		pNode = GC.getStepFinder().GetLastNode();
 
 		// Starting at the end, loop until we find a plot from this owner
-		CvMap &kMap = GC.getMap();
-		while (pNode != NULL)
+		CvMap& kMap = GC.getMap();
+		while(pNode != NULL)
 		{
-			CvPlot *currentPlot;
+			CvPlot* currentPlot;
 			currentPlot = kMap.plotUnchecked(pNode->m_iX, pNode->m_iY);
 
 			// Check and see if this plot has the right owner
-			if (currentPlot->getOwner() == ePlayer)
+			if(currentPlot->getOwner() == ePlayer)
 			{
 				return currentPlot;
 			}
@@ -3070,10 +3005,10 @@ CvPlot *CvStepPathFinder::GetLastOwnedPlot(PlayerTypes ePlayer, PlayerTypes eEne
 
 //	--------------------------------------------------------------------------------
 /// Get the plot X from the end of the step path
-CvPlot *CvStepPathFinder::GetXPlotsFromEnd(PlayerTypes ePlayer, PlayerTypes eEnemy, CvPlot *pStartPlot, CvPlot *pEndPlot, int iPlotsFromEnd, bool bLeaveEnemyTerritory) const
+CvPlot* CvStepPathFinder::GetXPlotsFromEnd(PlayerTypes ePlayer, PlayerTypes eEnemy, CvPlot* pStartPlot, CvPlot* pEndPlot, int iPlotsFromEnd, bool bLeaveEnemyTerritory) const
 {
-	CvAStarNode *pNode;
-	CvPlot *currentPlot = NULL;
+	CvAStarNode* pNode;
+	CvPlot* currentPlot = NULL;
 	int iNumSteps;
 	int iPathLen;
 
@@ -3081,23 +3016,23 @@ CvPlot *CvStepPathFinder::GetXPlotsFromEnd(PlayerTypes ePlayer, PlayerTypes eEne
 	iPathLen = GC.getStepFinder().GetStepDistanceBetweenPoints(ePlayer, eEnemy, pStartPlot, pEndPlot);
 	iNumSteps = ::min(iPlotsFromEnd, iPathLen);
 
-	if (iNumSteps != -1)
+	if(iNumSteps != -1)
 	{
 		pNode = GC.getStepFinder().GetLastNode();
 
-		if (pNode != NULL)
+		if(pNode != NULL)
 		{
 			// Starting at the end, loop the correct number of times back
-			for (int i = 0; i < iNumSteps; i++)
+			for(int i = 0; i < iNumSteps; i++)
 			{
-				if (pNode->m_pParent != NULL)
+				if(pNode->m_pParent != NULL)
 				{
 					// Move to the previous plot on the path
 					pNode = pNode->m_pParent;
 				}
 			}
 
-			CvMap &kMap = GC.getMap();
+			CvMap& kMap = GC.getMap();
 			currentPlot = kMap.plotUnchecked(pNode->m_iX, pNode->m_iY);
 
 			// Was an enemy specified and we don't want this plot to be in enemy territory?
@@ -3126,11 +3061,11 @@ CvPlot *CvStepPathFinder::GetXPlotsFromEnd(PlayerTypes ePlayer, PlayerTypes eEne
 
 //	--------------------------------------------------------------------------------
 /// Check for existence of step path between two points
-bool CvIgnoreUnitsPathFinder::DoesPathExist(CvUnit &unit, CvPlot *pStartPlot, CvPlot *pEndPlot)
+bool CvIgnoreUnitsPathFinder::DoesPathExist(CvUnit& unit, CvPlot* pStartPlot, CvPlot* pEndPlot)
 {
 	m_pCurNode = NULL;
 
-	if (pStartPlot == NULL || pEndPlot == NULL)
+	if(pStartPlot == NULL || pEndPlot == NULL)
 	{
 		return false;
 	}
@@ -3145,8 +3080,8 @@ int CvIgnoreUnitsPathFinder::GetPathLength()
 {
 	int iPathDistance = MAX_INT;
 
-	CvAStarNode *pNode = GetLastNode();
-	if (pNode != NULL)
+	CvAStarNode* pNode = GetLastNode();
+	if(pNode != NULL)
 	{
 		iPathDistance = pNode->m_iData2;
 	}
@@ -3156,24 +3091,24 @@ int CvIgnoreUnitsPathFinder::GetPathLength()
 
 //	--------------------------------------------------------------------------------
 /// Returns the last plot along the step path owned by a specific player
-CvPlot *CvIgnoreUnitsPathFinder::GetLastOwnedPlot(CvPlot *pStartPlot, CvPlot *pEndPlot, PlayerTypes iOwner) const
+CvPlot* CvIgnoreUnitsPathFinder::GetLastOwnedPlot(CvPlot* pStartPlot, CvPlot* pEndPlot, PlayerTypes iOwner) const
 {
-	CvAStarNode *pNode;
+	CvAStarNode* pNode;
 
 	// Generate path
-	if (GC.getIgnoreUnitsPathFinder().GeneratePath(pStartPlot->getX(), pStartPlot->getY(), pEndPlot->getX(), pEndPlot->getY(), 0, false))
+	if(GC.getIgnoreUnitsPathFinder().GeneratePath(pStartPlot->getX(), pStartPlot->getX(), pEndPlot->getX(), pEndPlot->getX(), 0, false))
 	{
 		pNode = GC.getIgnoreUnitsPathFinder().GetLastNode();
 
 		// Starting at the end, loop until we find a plot from this owner
-		CvMap &kMap = GC.getMap();
-		while (pNode != NULL)
+		CvMap& kMap = GC.getMap();
+		while(pNode != NULL)
 		{
-			CvPlot *currentPlot;
+			CvPlot* currentPlot;
 			currentPlot = kMap.plotUnchecked(pNode->m_iX, pNode->m_iY);
 
 			// Check and see if this plot has the right owner
-			if (currentPlot->getOwner() == iOwner)
+			if(currentPlot->getOwner() == iOwner)
 			{
 				return currentPlot;
 			}
@@ -3188,25 +3123,21 @@ CvPlot *CvIgnoreUnitsPathFinder::GetLastOwnedPlot(CvPlot *pStartPlot, CvPlot *pE
 
 //	--------------------------------------------------------------------------------
 /// Retrieve first node of path
-CvPlot *CvIgnoreUnitsPathFinder::GetPathFirstPlot() const
+CvPlot* CvIgnoreUnitsPathFinder::GetPathFirstPlot() const
 {
-	CvAStarNode *pNode;
+	CvAStarNode* pNode;
 
 	pNode = GC.getIgnoreUnitsPathFinder().GetLastNode();
-	if (pNode == NULL)
-	{
-		return NULL;
-	}
 
-	CvMap &kMap = GC.getMap();
-	if (pNode->m_pParent == NULL)
+	CvMap& kMap = GC.getMap();
+	if(pNode->m_pParent == NULL)
 	{
 		return kMap.plotUnchecked(pNode->m_iX, pNode->m_iY);
 	}
 
-	while (pNode != NULL)
+	while(pNode != NULL)
 	{
-		if (pNode->m_pParent->m_pParent == NULL)
+		if(pNode->m_pParent->m_pParent == NULL)
 		{
 			return kMap.plotUnchecked(pNode->m_iX, pNode->m_iY);
 		}
@@ -3221,23 +3152,23 @@ CvPlot *CvIgnoreUnitsPathFinder::GetPathFirstPlot() const
 
 //	--------------------------------------------------------------------------------
 /// Return the furthest plot we can get to this turn that is on the path
-CvPlot *CvIgnoreUnitsPathFinder::GetPathEndTurnPlot() const
+CvPlot* CvIgnoreUnitsPathFinder::GetPathEndTurnPlot() const
 {
-	CvAStarNode *pNode;
+	CvAStarNode* pNode;
 
 	pNode = GC.getIgnoreUnitsPathFinder().GetLastNode();
 
-	if (NULL != pNode)
+	if(NULL != pNode)
 	{
-		CvMap &kMap = GC.getMap();
-		if ((pNode->m_pParent == NULL) || (pNode->m_iData2 == 1))
+		CvMap& kMap = GC.getMap();
+		if((pNode->m_pParent == NULL) || (pNode->m_iData2 == 1))
 		{
 			return kMap.plotUnchecked(pNode->m_iX, pNode->m_iY);
 		}
 
-		while (pNode->m_pParent != NULL)
+		while(pNode->m_pParent != NULL)
 		{
-			if (pNode->m_pParent->m_iData2 == 1)
+			if(pNode->m_pParent->m_iData2 == 1)
 			{
 				return kMap.plotUnchecked(pNode->m_pParent->m_iX, pNode->m_pParent->m_iY);
 			}
@@ -3253,12 +3184,12 @@ CvPlot *CvIgnoreUnitsPathFinder::GetPathEndTurnPlot() const
 
 //	--------------------------------------------------------------------------------
 /// Get final plot on path [should be used after a call to DoesPathExist()]
-CvPlot *CvIgnoreUnitsPathFinder::GetLastPlot()
+CvPlot* CvIgnoreUnitsPathFinder::GetLastPlot()
 {
-	CvPlot *pPlot = NULL;
+	CvPlot* pPlot = NULL;
 
-	CvAStarNode *pNode = GC.getIgnoreUnitsPathFinder().GetLastNode();
-	if (pNode != NULL)
+	CvAStarNode* pNode = GC.getIgnoreUnitsPathFinder().GetLastNode();
+	if(pNode != NULL)
 	{
 		pPlot = GC.getMap().plot(pNode->m_iX, pNode->m_iY);
 
@@ -3271,15 +3202,15 @@ CvPlot *CvIgnoreUnitsPathFinder::GetLastPlot()
 
 //	--------------------------------------------------------------------------------
 /// Get final plot on path [should be used after a call to DoesPathExist()]
-CvPlot *CvIgnoreUnitsPathFinder::GetPreviousPlot()
+CvPlot* CvIgnoreUnitsPathFinder::GetPreviousPlot()
 {
-	CvPlot *pPlot = NULL;
+	CvPlot* pPlot = NULL;
 
-	if (m_pCurNode != NULL)
+	if(m_pCurNode != NULL)
 	{
 		m_pCurNode = m_pCurNode->m_pParent;
 
-		if (m_pCurNode != NULL)
+		if(m_pCurNode != NULL)
 		{
 			pPlot = GC.getMap().plot(m_pCurNode->m_iX, m_pCurNode->m_iY);
 		}
@@ -3290,51 +3221,49 @@ CvPlot *CvIgnoreUnitsPathFinder::GetPreviousPlot()
 
 //	--------------------------------------------------------------------------------
 /// UI path finder - check validity of a coordinate
-int UIPathValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int UIPathValid(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
 	if (parent == NULL)
 	{
 		return TRUE;
 	}
 
-	if (node->m_iData2 > 3)
+	if(node->m_iData2 > 3)
 	{
 		return FALSE;
 	}
 
-	CvPlot *pToPlot = GC.getMap().plotUnchecked(node->m_iX, node->m_iY);
+	CvPlot* pToPlot = GC.getMap().plotUnchecked(node->m_iX, node->m_iY);
 
-	CvUnit *pUnit = ((CvUnit *)pointer);
-	const TeamTypes eUnitTeam = pUnit->getTeam();
+	CvUnit* pUnit = ((CvUnit*)pointer);
 
-	if (!pToPlot->isRevealed(eUnitTeam))
+	if(!pToPlot->isRevealed(pUnit->getTeam()))
 	{
-		if (pUnit->getNoRevealMapCount() > 0)
+		if(pUnit->getNoRevealMapCount() > 0)
 		{
 			return FALSE;
 		}
 	}
 
-	if (pToPlot->isVisible(eUnitTeam) && pToPlot->isVisibleEnemyUnit(pUnit))
+	if(pToPlot->isVisible(pUnit->getTeam()) && pToPlot->isVisibleEnemyUnit(pUnit))
 	{
 		if (!pUnit->canMoveInto(*pToPlot, CvUnit::MOVEFLAG_ATTACK))
 			return FALSE;
 	}
 
-	if (pUnit->getDomainType() == DOMAIN_LAND)
+	if(pUnit->getDomainType() == DOMAIN_LAND)
 	{
-		const int iGroupAreaID = pUnit->getArea();
-		if (pToPlot->getArea() != iGroupAreaID)
+		int iGroupAreaID = pUnit->getArea();
+		if(pToPlot->getArea() != iGroupAreaID)
 		{
-			if (!(pToPlot->isAdjacentToArea(iGroupAreaID)))
+			if(!(pToPlot->isAdjacentToArea(iGroupAreaID)))
 			{
 				// antonjs: Added for Smoky Skies scenario. Allows move range to show correctly for airships,
 				// which move over land and sea plots equally (canMoveAllTerrain)
 				if (!pUnit->canMoveAllTerrain())
 				{
 #if defined(MOD_BUGFIX_HOVERING_PATHFINDER)
-					if (!(pUnit->IsHoveringUnit() && (pToPlot->isShallowWater() || pToPlot->getFeatureType() == FEATURE_ICE)))
-					{
+					if (!(pUnit->IsHoveringUnit() && (pToPlot->isShallowWater() || pToPlot->getFeatureType() == FEATURE_ICE))) {
 						return FALSE;
 					}
 #else
@@ -3345,12 +3274,12 @@ int UIPathValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *po
 		}
 	}
 
-	if (!pUnit->canEnterTerrain(*pToPlot, CvUnit::MOVEFLAG_ATTACK))
+	if(!pUnit->canEnterTerrain(*pToPlot, CvUnit::MOVEFLAG_ATTACK))
 	{
 		return FALSE;
 	}
 
-	if (!PathValid(parent, node, data, pointer, finder))
+	if(!PathValid(parent,node,data,pointer,finder))
 	{
 		return FALSE;
 	}
@@ -3360,15 +3289,15 @@ int UIPathValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *po
 
 //	--------------------------------------------------------------------------------
 /// UI path finder - add a new path and send out a message
-int UIPathAdd(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int UIPathAdd(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
 	PathAdd(parent, node, data, pointer, finder);
-	if (node)
+	if(node)
 	{
-		if (node->m_iData2 < 2 /*&& node->m_eCvAStarListType == NO_CVASTARLIST*/)
+		if(node->m_iData2 < 2 /*&& node->m_eCvAStarListType == NO_CVASTARLIST*/)
 		{
-			CvPlot *pPlot = GC.getMap().plot(node->m_iX, node->m_iY);
-			if (pPlot)
+			CvPlot* pPlot = GC.getMap().plot(node->m_iX, node->m_iY);
+			if(pPlot)
 			{
 				auto_ptr<ICvPlot1> pDllPlot = GC.WrapPlotPointer(pPlot);
 				GC.GetEngineUserInterface()->AddHexToUIRange(pDllPlot.get());
@@ -3380,20 +3309,20 @@ int UIPathAdd(CvAStarNode *parent, CvAStarNode *node, int data, const void *poin
 }
 
 //	--------------------------------------------------------------------------------
-int AttackPathAdd(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int AttackPathAdd(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
 	PathAdd(parent, node, data, pointer, finder);
-	if (node && node->m_iData2 < 2)
+	if(node && node->m_iData2 < 2)
 	{
-		CvPlot *pPlot = GC.getMap().plot(node->m_iX, node->m_iY);
+		CvPlot* pPlot = GC.getMap().plot(node->m_iX, node->m_iY);
 
 		auto_ptr<ICvUnit1> pDllUnit(GC.GetEngineUserInterface()->GetHeadSelectedUnit());
-		CvUnit *pUnit = GC.UnwrapUnitPointer(pDllUnit.get());
+		CvUnit* pUnit = GC.UnwrapUnitPointer(pDllUnit.get());
 		CvAssertMsg(pUnit, "pUnit should be a value");
 
-		if (pUnit && pPlot)
+		if(pUnit && pPlot)
 		{
-			if (pPlot->isVisible(pUnit->getTeam()) && (pPlot->isVisibleEnemyUnit(pUnit) || pPlot->isEnemyCity(*pUnit)))
+			if(pPlot->isVisible(pUnit->getTeam()) && (pPlot->isVisibleEnemyUnit(pUnit) || pPlot->isEnemyCity(*pUnit)))
 			{
 				auto_ptr<ICvPlot1> pDllPlot = GC.WrapPlotPointer(pPlot);
 				GC.GetEngineUserInterface()->AddHexToUIRange(pDllPlot.get());
@@ -3405,28 +3334,28 @@ int AttackPathAdd(CvAStarNode *parent, CvAStarNode *node, int data, const void *
 }
 
 //	--------------------------------------------------------------------------------
-int AttackPathDestEval(int iToX, int iToY, const void *pointer, CvAStar *finder, bool bOnlyFortified, bool bOnlyCity)
+int AttackPathDestEval(int iToX, int iToY, const void* pointer, CvAStar* finder, bool bOnlyFortified, bool bOnlyCity)
 {
-	CvUnit *pUnit = ((CvUnit *)pointer);
+	CvUnit* pUnit = ((CvUnit*)pointer);
 	CvAssertMsg(pUnit, "pUnit should be a value");
-	CvPlot *pPlot = GC.getMap().plot(iToX, iToY);
-	CvAStarNode *pNode = finder->GetLastNode();
+	CvPlot* pPlot = GC.getMap().plot(iToX, iToY);
+	CvAStarNode* pNode = finder->GetLastNode();
 
-	if (pPlot->isVisible(pUnit->getTeam()) && (pPlot->isVisibleEnemyUnit(pUnit) || pPlot->isEnemyCity(*pUnit)) && pNode && pNode->m_iData2 < 2)
+	if(pPlot->isVisible(pUnit->getTeam()) && (pPlot->isVisibleEnemyUnit(pUnit) || pPlot->isEnemyCity(*pUnit)) && pNode && pNode->m_iData2 < 2)
 	{
 		if (pUnit->canMoveInto(*pPlot, CvUnit::MOVEFLAG_ATTACK))
 		{
-			if (bOnlyFortified)
+			if(bOnlyFortified)
 			{
-				CvUnit *pEnemyUnit = pPlot->getVisibleEnemyDefender(pUnit->getOwner());
-				if (pEnemyUnit && pEnemyUnit->IsFortifiedThisTurn())
+				CvUnit* pEnemyUnit = pPlot->getVisibleEnemyDefender(pUnit->getOwner());
+				if(pEnemyUnit && pEnemyUnit->IsFortifiedThisTurn())
 				{
 					return TRUE;
 				}
 			}
-			else if (bOnlyCity)
+			else if(bOnlyCity)
 			{
-				if (pPlot->isEnemyCity(*pUnit))
+				if(pPlot->isEnemyCity(*pUnit))
 				{
 					return TRUE;
 				}
@@ -3443,53 +3372,53 @@ int AttackPathDestEval(int iToX, int iToY, const void *pointer, CvAStar *finder,
 
 //	--------------------------------------------------------------------------------
 /// Destination is valid if there is an enemy unit there
-int AttackPathDest(int iToX, int iToY, const void *pointer, CvAStar *finder)
+int AttackPathDest(int iToX, int iToY, const void* pointer, CvAStar* finder)
 {
 	return AttackPathDestEval(iToX, iToY, pointer, finder, false, false);
 }
 
 //	--------------------------------------------------------------------------------
 /// Destination is valid if there is a fortified unit there
-int AttackFortifiedPathDest(int iToX, int iToY, const void *pointer, CvAStar *finder)
+int AttackFortifiedPathDest(int iToX, int iToY, const void* pointer, CvAStar* finder)
 {
 	return AttackPathDestEval(iToX, iToY, pointer, finder, true, false);
 }
 
 //	--------------------------------------------------------------------------------
 /// Destination is valid if there is a city there
-int AttackCityPathDest(int iToX, int iToY, const void *pointer, CvAStar *finder)
+int AttackCityPathDest(int iToX, int iToY, const void* pointer, CvAStar* finder)
 {
 	return AttackPathDestEval(iToX, iToY, pointer, finder, false, true);
 }
 
 //	---------------------------------------------------------------------------
-int TacticalAnalysisMapPathValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int TacticalAnalysisMapPathValid(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
-	CvMap &theMap = GC.getMap();
+	CvMap& theMap = GC.getMap();
 
-	CvPlot *pToPlot = theMap.plotUnchecked(node->m_iX, node->m_iY);
-	PREFETCH_FASTAR_CVPLOT(reinterpret_cast<char *>(pToPlot));
+	CvPlot* pToPlot = theMap.plotUnchecked(node->m_iX, node->m_iY);
+	PREFETCH_FASTAR_CVPLOT(reinterpret_cast<char*>(pToPlot));
 
-	CvUnit *pUnit = ((CvUnit *)pointer);
-	const UnitPathCacheData *pCacheData = reinterpret_cast<const UnitPathCacheData *>(finder->GetScratchBuffer());
+	CvUnit* pUnit = ((CvUnit *)pointer);
+	const UnitPathCacheData* pCacheData = reinterpret_cast<const UnitPathCacheData*>(finder->GetScratchBuffer());
 
 	TeamTypes eUnitTeam = pCacheData->getTeam();
 	PlayerTypes unit_owner = pCacheData->getOwner();
 	CvAssertMsg(eUnitTeam != NO_TEAM, "The unit's team should be a vaild value");
 	if (eUnitTeam == NO_TEAM)
 	{
-		return FALSE;
+		eUnitTeam = GC.getGame().getActiveTeam();
 	}
 
-	CvTeam &kUnitTeam = GET_TEAM(eUnitTeam);
+	CvTeam& kUnitTeam = GET_TEAM(eUnitTeam);
 
-	CvTacticalAnalysisMap *pTAMap = GC.getGame().GetTacticalAnalysisMap();
+	CvTacticalAnalysisMap* pTAMap = GC.getGame().GetTacticalAnalysisMap();
 	FAssert(pTAMap != NULL);
-	CvTacticalAnalysisCell *pToPlotCell = pTAMap->GetCell(pToPlot->GetPlotIndex());
+	CvTacticalAnalysisCell* pToPlotCell = pTAMap->GetCell(pToPlot->GetPlotIndex());
 	FAssert(pToPlotCell != NULL);
 
 	// Cache the data for the node
-	CvPathNodeCacheData &kToNodeCacheData = node->m_kCostCacheData;
+	CvPathNodeCacheData& kToNodeCacheData = node->m_kCostCacheData;
 	kToNodeCacheData.bPlotVisibleToTeam = pToPlotCell->IsVisible();
 	kToNodeCacheData.iNumFriendlyUnitsOfType = pToPlot->getNumFriendlyUnitsOfType(pUnit);
 #if defined(MOD_GLOBAL_STACKING_RULES)
@@ -3503,18 +3432,18 @@ int TacticalAnalysisMapPathValid(CvAStarNode *parent, CvAStarNode *node, int dat
 	kToNodeCacheData.bCanEnterTerrain = pUnit->canEnterTerrain(*pToPlot, CvUnit::MOVEFLAG_PRETEND_CORRECT_EMBARK_STATE);
 	kToNodeCacheData.bIsRevealedToTeam = pToPlotCell->IsRevealed();
 	kToNodeCacheData.bContainsOtherFriendlyTeamCity = false;
-	if (pToPlotCell->IsCity())
+	if(pToPlotCell->IsCity())
 	{
-		CvCity *pCity = pToPlot->getPlotCity();
-		if (pCity)
+		CvCity* pCity = pToPlot->getPlotCity();
+		if(pCity)
 		{
-			if (unit_owner != pCity->getOwner() && !kUnitTeam.isAtWar(pCity->getTeam()))
+			if(unit_owner != pCity->getOwner() && !kUnitTeam.isAtWar(pCity->getTeam()))
 				kToNodeCacheData.bContainsOtherFriendlyTeamCity = true;
 		}
 	}
 	kToNodeCacheData.bContainsEnemyCity = pToPlotCell->IsEnemyCity();
 	kToNodeCacheData.bContainsVisibleEnemy = pToPlotCell->GetEnemyMilitaryUnit() != NULL;
-	kToNodeCacheData.bContainsVisibleEnemyDefender = kToNodeCacheData.bContainsVisibleEnemy ? (pToPlot->getBestDefender(NO_PLAYER, unit_owner, pUnit).pointer() != NULL) : false;
+	kToNodeCacheData.bContainsVisibleEnemyDefender = pToPlot->getBestDefender(NO_PLAYER, unit_owner, pUnit).pointer() != NULL;
 
 	// If this is the first node in the path, it is always valid (starting location)
 	if (parent == NULL)
@@ -3522,31 +3451,31 @@ int TacticalAnalysisMapPathValid(CvAStarNode *parent, CvAStarNode *node, int dat
 		return TRUE;
 	}
 
-	CvPlot *pFromPlot = theMap.plotUnchecked(parent->m_iX, parent->m_iY);
-	PREFETCH_FASTAR_CVPLOT(reinterpret_cast<char *>(pFromPlot));
+	CvPlot* pFromPlot = theMap.plotUnchecked(parent->m_iX, parent->m_iY);
+	PREFETCH_FASTAR_CVPLOT(reinterpret_cast<char*>(pFromPlot));
 
-	CvTacticalAnalysisCell *pFromPlotCell = pTAMap->GetCell(pFromPlot->GetPlotIndex());
+	CvTacticalAnalysisCell* pFromPlotCell = pTAMap->GetCell(pFromPlot->GetPlotIndex());
 	FAssert(pFromPlotCell != NULL);
 
-	const bool bAIControl = pCacheData->IsAutomated();
+	bool bAIControl = pUnit->IsAutomated();
 
 	// pulling invariants out of the loop
-	const int iUnitX = pCacheData->getX();
-	const int iUnitY = pCacheData->getY();
-	const DomainTypes unit_domain_type = pCacheData->getDomainType();
-	const bool bUnitIsCombat = pCacheData->IsCombatUnit();
-	const bool bIsHuman = pCacheData->isHuman();
-	const int iFinderInfo = finder->GetInfo();
-	CvPlot *pUnitPlot = theMap.plotUnchecked(iUnitX, iUnitY);
-	const int iFinderIgnoreStacking = iFinderInfo & MOVE_IGNORE_STACKING;
+	int iUnitX = pUnit->getX();
+	int iUnitY = pUnit->getY();
+	DomainTypes unit_domain_type = pCacheData->getDomainType();
+	bool bUnitIsCombat           = pUnit->IsCombatUnit();
+	bool bIsHuman				 = pCacheData->isHuman();
+	int iFinderInfo              = finder->GetInfo();
+	CvPlot* pUnitPlot            = pUnit->plot();
+	int iFinderIgnoreStacking    = iFinderInfo & MOVE_IGNORE_STACKING;
 #if !defined(MOD_GLOBAL_STACKING_RULES)
-	const int iUnitPlotLimit = GC.getPLOT_UNIT_LIMIT();
+	int iUnitPlotLimit           = GC.getPLOT_UNIT_LIMIT();
 #endif
-	const bool bFromPlotOwned = !pFromPlotCell->IsUnclaimedTerritory();
-	const TeamTypes eFromPlotTeam = pFromPlot->getTeam();
+	bool bFromPlotOwned          = !pFromPlotCell->IsUnclaimedTerritory();
+	TeamTypes eFromPlotTeam      = pFromPlot->getTeam();
 
 	// We have determined that this node is not the origin above (parent == NULL)
-	CvAStarNode *pNode = node;
+	CvAStarNode* pNode = node;
 	bool bPreviousNodeHostile = false;
 	int iDestX = finder->GetDestX();
 	int iDestY = finder->GetDestY();
@@ -3563,44 +3492,44 @@ int TacticalAnalysisMapPathValid(CvAStarNode *parent, CvAStarNode *node, int dat
 	int iStartMoves = parent->m_iData1;
 	iNumTurns = parent->m_iData2;
 
-	if (iStartMoves == 0)
+	if(iStartMoves == 0)
 	{
 		iNumTurns++;
 	}
 
 	iOldNumTurns = -1;
 
-	CvPlot *pPlot = NULL;
+	CvPlot* pPlot = NULL;
 
 	// Get a reference to the parent node cache data
-	CvPathNodeCacheData &kFromNodeCacheData = parent->m_kCostCacheData;
+	CvPathNodeCacheData& kFromNodeCacheData = parent->m_kCostCacheData;
 
 	// Loop through the current path until we find the path origin.
 	// This validates the path with the inclusion of the new path node.  We must do this because of the rules of where a unit can finish a turn.
-	// Please note that this can be an expensive loop as the path gets longer and longer, do as little work as possible in validating each node.
+	// Please note that this can be an expensive loop as the path gets longer and longer, do as little work as possible in validating each node.  
 	// If there is an invariant value that needs to be fetched from the plot or unit for the node, please do the calculation and put it in the node's data cache.
-	while (pNode != NULL)
+	while(pNode != NULL)
 	{
 		PREFETCH_FASTAR_NODE(pNode->m_pParent);
 
-		CvPathNodeCacheData &kNodeCacheData = pNode->m_kCostCacheData;
+		CvPathNodeCacheData& kNodeCacheData = pNode->m_kCostCacheData;
 		// This is a safeguard against the algorithm believing a plot to be impassable before actually knowing it (mid-search)
-		if (iOldNumTurns != -1 || (iDestX == iNodeX && iDestY == iNodeY))
+		if(iOldNumTurns != -1 || (iDestX == iNodeX && iDestY == iNodeY))
 		{
 			// This plot is of greater distance than previously, so we know the unit is ending its turn here (pNode), or it's trying to attack through a unit (and might end up on this tile if an attack fails to kill the enemy)
-			if (iNumTurns != iOldNumTurns || bPreviousNodeHostile)
+			if(iNumTurns != iOldNumTurns || bPreviousNodeHostile)
 			{
 				// Don't count origin, or else a unit will block its own movement!
-				if (iNodeX != iUnitX || iNodeY != iUnitY)
+				if(iNodeX != iUnitX || iNodeY != iUnitY)
 				{
 					// PREFETCH_FASTAR_CVPLOT(reinterpret_cast<char*>(pPlot));
-					if (kNodeCacheData.bPlotVisibleToTeam)
+					if(kNodeCacheData.bPlotVisibleToTeam)
 					{
 						// Check to see if any units are present at this full-turn move plot... if the player can see what's there
 #if defined(MOD_GLOBAL_STACKING_RULES)
-						if (kNodeCacheData.iNumFriendlyUnitsOfType >= kNodeCacheData.iUnitPlotLimit && !(iFinderIgnoreStacking))
+						if(kNodeCacheData.iNumFriendlyUnitsOfType >= kNodeCacheData.iUnitPlotLimit && !(iFinderIgnoreStacking))
 #else
-						if (kNodeCacheData.iNumFriendlyUnitsOfType >= iUnitPlotLimit && !(iFinderIgnoreStacking))
+						if(kNodeCacheData.iNumFriendlyUnitsOfType >= iUnitPlotLimit && !(iFinderIgnoreStacking))
 #endif
 						{
 							return FALSE;
@@ -3611,7 +3540,7 @@ int TacticalAnalysisMapPathValid(CvAStarNode *parent, CvAStarNode *node, int dat
 							return FALSE;
 						}
 
-						if (kNodeCacheData.bIsMountain && !kNodeCacheData.bCanEnterTerrain) // only doing canEnterTerrain on mountain plots because it is expensive, though it probably should always be called and some other checks in this loop could be removed.
+						if(kNodeCacheData.bIsMountain && !kNodeCacheData.bCanEnterTerrain)	// only doing canEnterTerrain on mountain plots because it is expensive, though it probably should always be called and some other checks in this loop could be removed.
 						{
 							return FALSE;
 						}
@@ -3623,9 +3552,9 @@ int TacticalAnalysisMapPathValid(CvAStarNode *parent, CvAStarNode *node, int dat
 					}
 
 #if defined(MOD_GLOBAL_BREAK_CIVILIAN_RESTRICTIONS)
-					if (kNodeCacheData.bIsRevealedToTeam && (!MOD_GLOBAL_BREAK_CIVILIAN_RESTRICTIONS || bUnitIsCombat))
+					if(kNodeCacheData.bIsRevealedToTeam && (!MOD_GLOBAL_BREAK_CIVILIAN_RESTRICTIONS || bUnitIsCombat))
 #else
-					if (kNodeCacheData.bIsRevealedToTeam)
+					if(kNodeCacheData.bIsRevealedToTeam)
 #endif
 					{
 						if (kNodeCacheData.bContainsOtherFriendlyTeamCity && !(iFinderIgnoreStacking))
@@ -3636,22 +3565,22 @@ int TacticalAnalysisMapPathValid(CvAStarNode *parent, CvAStarNode *node, int dat
 		}
 
 		bPreviousNodeHostile = false;
-		if (kNodeCacheData.bContainsEnemyCity)
+		if(kNodeCacheData.bContainsEnemyCity)
 		{
 			bPreviousNodeHostile = true;
 		}
 		// Prevents units from passing through one another on its way to attack another unit
-		else if (kNodeCacheData.bContainsVisibleEnemy)
+		else if(kNodeCacheData.bContainsVisibleEnemy)
 		{
 			// except when attacking an unguarded civilian unit
-			if (kNodeCacheData.bContainsVisibleEnemyDefender)
+			if(kNodeCacheData.bContainsVisibleEnemyDefender)
 			{
 				bPreviousNodeHostile = true;
 			}
 		}
 
 		// JON - Special case for the original node passed into this function because it's not yet linked to any parent
-		if (pNode == node && bFirstRun)
+		if(pNode == node && bFirstRun)
 		{
 			pNode = parent;
 			bFirstRun = false;
@@ -3661,7 +3590,7 @@ int TacticalAnalysisMapPathValid(CvAStarNode *parent, CvAStarNode *node, int dat
 			pNode = pNode->m_pParent;
 		}
 
-		if (pNode != NULL)
+		if(pNode != NULL)
 		{
 
 			iNodeX = pNode->m_iX;
@@ -3672,20 +3601,20 @@ int TacticalAnalysisMapPathValid(CvAStarNode *parent, CvAStarNode *node, int dat
 	}
 
 	// slewis - moved this up so units can't move directly into the water. Not 100% sure this is the right solution.
-	if (unit_domain_type == DOMAIN_LAND)
+	if(unit_domain_type == DOMAIN_LAND)
 	{
 #if defined(MOD_PATHFINDER_TERRAFIRMA)
 		bool bFromTerraFirma = kFromNodeCacheData.bIsTerraFirma;
 		bool bToWater = !kToNodeCacheData.bIsTerraFirma;
-		if (bFromTerraFirma && bToWater && kToNodeCacheData.bIsRevealedToTeam && !pUnit->canEmbarkOnto(*pFromPlot, *pToPlot, true))
+		if(bFromTerraFirma && bToWater && kToNodeCacheData.bIsRevealedToTeam && !pUnit->canEmbarkOnto(*pFromPlot, *pToPlot, true))
 #else
-		if (!kFromNodeCacheData.bIsWater && kToNodeCacheData.bIsWater && kToNodeCacheData.bIsRevealedToTeam && !pUnit->canEmbarkOnto(*pFromPlot, *pToPlot, true))
+		if(!kFromNodeCacheData.bIsWater && kToNodeCacheData.bIsWater && kToNodeCacheData.bIsRevealedToTeam && !pUnit->canEmbarkOnto(*pFromPlot, *pToPlot, true))
 #endif
 		{
 #if defined(MOD_PATHFINDER_DEEP_WATER_EMBARKATION)
-			if (!pUnit->canMoveAllTerrain() && !pToPlot->IsAllowsWalkWater())
+			if(!pUnit->canMoveAllTerrain() && !pToPlot->IsAllowsWalkWater())
 #else
-			if (!pUnit->IsHoveringUnit() && !pUnit->canMoveAllTerrain() && !pToPlot->IsAllowsWalkWater())
+			if(!pUnit->IsHoveringUnit() && !pUnit->canMoveAllTerrain() && !pToPlot->IsAllowsWalkWater())
 #endif
 			{
 				return FALSE;
@@ -3694,22 +3623,21 @@ int TacticalAnalysisMapPathValid(CvAStarNode *parent, CvAStarNode *node, int dat
 	}
 
 #if defined(MOD_GLOBAL_BREAK_CIVILIAN_RESTRICTIONS)
-	if (!MOD_GLOBAL_BREAK_CIVILIAN_RESTRICTIONS)
-	{
+	if (!MOD_GLOBAL_BREAK_CIVILIAN_RESTRICTIONS) {
 #endif
-		if (!bUnitIsCombat && unit_domain_type != DOMAIN_AIR)
+	if(!bUnitIsCombat && unit_domain_type != DOMAIN_AIR)
+	{
+		const PlayerTypes eUnitPlayer = unit_owner;
+		const int iUnitCount = pToPlot->getNumUnits();
+		for(int iUnit = 0; iUnit < iUnitCount; ++iUnit)
 		{
-			const PlayerTypes eUnitPlayer = unit_owner;
-			const int iUnitCount = pToPlot->getNumUnits();
-			for (int iUnit = 0; iUnit < iUnitCount; ++iUnit)
+			const CvUnit* pToPlotUnit = pToPlot->getUnitByIndex(iUnit);
+			if(pToPlotUnit != NULL && pToPlotUnit->getOwner() != eUnitPlayer)
 			{
-				const CvUnit *pToPlotUnit = pToPlot->getUnitByIndex(iUnit);
-				if (pToPlotUnit != NULL && pToPlotUnit->getOwner() != eUnitPlayer)
-				{
-					return FALSE; // Plot occupied by another player
-				}
+				return FALSE; // Plot occupied by another player
 			}
 		}
+	}
 #if defined(MOD_GLOBAL_BREAK_CIVILIAN_RESTRICTIONS)
 	}
 #endif
@@ -3717,14 +3645,14 @@ int TacticalAnalysisMapPathValid(CvAStarNode *parent, CvAStarNode *node, int dat
 	// slewis - Added to catch when the unit is adjacent to an enemy unit while it is stacked with a friendly unit.
 	//          The logic above (with bPreviousNodeHostile) catches this problem with a path that's longer than one step
 	//          but does not catch when the path is only one step.
-	if (bUnitIsCombat && unit_domain_type != DOMAIN_AIR && kToNodeCacheData.bContainsVisibleEnemy && !(iFinderIgnoreStacking) && pUnitPlot->isAdjacent(pToPlot))
+	if(bUnitIsCombat && unit_domain_type != DOMAIN_AIR && pUnitPlot->isAdjacent(pToPlot) && kToNodeCacheData.bContainsVisibleEnemy && !(iFinderIgnoreStacking))
 	{
-		if (kToNodeCacheData.bContainsVisibleEnemyDefender)
+		if(kToNodeCacheData.bContainsVisibleEnemyDefender)
 		{
 #if defined(MOD_GLOBAL_STACKING_RULES)
-			if (pUnitPlot->getNumFriendlyUnitsOfType(pUnit) > pUnitPlot->getUnitLimit())
+			if(pUnitPlot->getNumFriendlyUnitsOfType(pUnit) > pUnitPlot->getUnitLimit())
 #else
-			if (pUnitPlot->getNumFriendlyUnitsOfType(pUnit) > iUnitPlotLimit)
+			if(pUnitPlot->getNumFriendlyUnitsOfType(pUnit) > iUnitPlotLimit)
 #endif
 			{
 				return FALSE;
@@ -3732,47 +3660,47 @@ int TacticalAnalysisMapPathValid(CvAStarNode *parent, CvAStarNode *node, int dat
 		}
 	}
 
-	if (pUnitPlot == pFromPlot)
+	if(pUnitPlot == pFromPlot)
 	{
 		return TRUE;
 	}
 
-	if (iFinderInfo & MOVE_TERRITORY_NO_UNEXPLORED)
+	if(iFinderInfo & MOVE_TERRITORY_NO_UNEXPLORED)
 	{
-		if (!kFromNodeCacheData.bIsRevealedToTeam)
+		if(!kFromNodeCacheData.bIsRevealedToTeam)
 		{
 			return FALSE;
 		}
 
-		if (bFromPlotOwned)
+		if(bFromPlotOwned)
 		{
-			if (eFromPlotTeam != eUnitTeam)
+			if(eFromPlotTeam != eUnitTeam)
 			{
 				return FALSE;
 			}
 		}
 	}
 
-	if (iFinderInfo & MOVE_TERRITORY_NO_ENEMY)
+	if(iFinderInfo & MOVE_TERRITORY_NO_ENEMY)
 	{
-		if (bFromPlotOwned)
+		if(bFromPlotOwned)
 		{
-			if (atWar(eFromPlotTeam, eUnitTeam))
+			if(atWar(eFromPlotTeam, eUnitTeam))
 			{
 				return FALSE;
 			}
 		}
 	}
 
-	if (bAIControl)
+	if(bAIControl)
 	{
-		if ((parent->m_iData2 > 1) || (parent->m_iData1 == 0))
+		if((parent->m_iData2 > 1) || (parent->m_iData1 == 0))
 		{
-			if (!(iFinderInfo & MOVE_UNITS_IGNORE_DANGER))
+			if(!(iFinderInfo & MOVE_UNITS_IGNORE_DANGER))
 			{
-				if (!bUnitIsCombat || pCacheData->getArmyID() == FFreeList::INVALID_INDEX)
+				if(!bUnitIsCombat || pUnit->getArmyID() == FFreeList::INVALID_INDEX)
 				{
-					if (GET_PLAYER(unit_owner).GetPlotDanger(*pFromPlot) > 0)
+					if(GET_PLAYER(unit_owner).GetPlotDanger(*pFromPlot) > 0)
 					{
 						return FALSE;
 					}
@@ -3782,18 +3710,18 @@ int TacticalAnalysisMapPathValid(CvAStarNode *parent, CvAStarNode *node, int dat
 	}
 
 	// slewis - added AI check and embark check to prevent units from moving into unexplored areas
-	if (bAIControl || !bIsHuman || kFromNodeCacheData.bIsRevealedToTeam || pCacheData->isEmbarked())
+	if(bAIControl || !bIsHuman || kFromNodeCacheData.bIsRevealedToTeam || pCacheData->isEmbarked())
 	{
-		if (iFinderInfo & MOVE_UNITS_THROUGH_ENEMY)
+		if(iFinderInfo & MOVE_UNITS_THROUGH_ENEMY)
 		{
-			if (!(pUnit->canMoveOrAttackInto(*pFromPlot, CvUnit::MOVEFLAG_PRETEND_CORRECT_EMBARK_STATE)))
+			if(!(pUnit->canMoveOrAttackInto(*pFromPlot, CvUnit::MOVEFLAG_PRETEND_CORRECT_EMBARK_STATE)))
 			{
 				return FALSE;
 			}
 		}
 		else
 		{
-			if (!(pUnit->canMoveThrough(*pFromPlot, CvUnit::MOVEFLAG_PRETEND_CORRECT_EMBARK_STATE)))
+			if(!(pUnit->canMoveThrough(*pFromPlot, CvUnit::MOVEFLAG_PRETEND_CORRECT_EMBARK_STATE)))
 			{
 				return FALSE;
 			}
@@ -3804,27 +3732,27 @@ int TacticalAnalysisMapPathValid(CvAStarNode *parent, CvAStarNode *node, int dat
 }
 
 //	---------------------------------------------------------------------------
-int FindValidDestinationDest(int iToX, int iToY, const void *pointer, CvAStar *finder)
+int FindValidDestinationDest(int iToX, int iToY, const void* pointer, CvAStar* finder)
 {
-	CvUnit *pUnit = ((CvUnit *)pointer);
-	CvPlot *pToPlot = GC.getMap().plotUnchecked(iToX, iToY);
+	CvUnit* pUnit = ((CvUnit*)pointer);
+	CvPlot* pToPlot = GC.getMap().plotUnchecked(iToX, iToY);
 
 #if defined(MOD_GLOBAL_STACKING_RULES)
-	if (pToPlot->getNumFriendlyUnitsOfType(pUnit) >= pToPlot->getUnitLimit())
+	if(pToPlot->getNumFriendlyUnitsOfType(pUnit) >= pToPlot->getUnitLimit())
 #else
-	if (pToPlot->getNumFriendlyUnitsOfType(pUnit) >= GC.getPLOT_UNIT_LIMIT())
+	if(pToPlot->getNumFriendlyUnitsOfType(pUnit) >= GC.getPLOT_UNIT_LIMIT())
 #endif
 	{
 		return false;
 	}
 
-	if (pToPlot->getNumVisibleEnemyDefenders(pUnit) > 0)
+	if(pToPlot->getNumVisibleEnemyDefenders(pUnit) > 0)
 	{
 		return false;
 	}
 
 	// can't capture the unit with a non-combat unit
-	if (!pUnit->IsCombatUnit() && pToPlot->isVisibleEnemyUnit(pUnit))
+	if(!pUnit->IsCombatUnit() && pToPlot->isVisibleEnemyUnit(pUnit))
 	{
 		return false;
 	}
@@ -3833,19 +3761,22 @@ int FindValidDestinationDest(int iToX, int iToY, const void *pointer, CvAStar *f
 }
 
 //	--------------------------------------------------------------------------------
-int FindValidDestinationPathValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int FindValidDestinationPathValid(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
-	if (parent != NULL && node->m_iData2 > 3)
+	CvUnit* pUnit = ((CvUnit*)pointer);
+	CvPlot* pToPlot = GC.getMap().plotUnchecked(node->m_iX, node->m_iY);
+
+	if(!pUnit->canEnterTerrain(*pToPlot, CvUnit::MOVEFLAG_PRETEND_CORRECT_EMBARK_STATE))
 	{
 		return FALSE;
 	}
 
-	if (!PathValid(parent, node, data, pointer, finder))
+	if(!PathValid(parent,node,data,pointer,finder))
 	{
 		return FALSE;
 	}
 
-	if (!node->m_kCostCacheData.bCanEnterTerrain)
+	if(node->m_iData2 > 3)
 	{
 		return FALSE;
 	}
@@ -3858,11 +3789,11 @@ int FindValidDestinationPathValid(CvAStarNode *parent, CvAStarNode *node, int da
 // ***
 // *** WARNING - The optimization below (so that TurnsToReachTarget() doesn't get called too often breaks down when we get to RR.  We need to address this!
 // ***
-bool CanReachInXTurns(UnitHandle pUnit, CvPlot *pTarget, int iTurns, bool bIgnoreUnits, int *piTurns /* = NULL */)
+bool CanReachInXTurns(UnitHandle pUnit, CvPlot* pTarget, int iTurns, bool bIgnoreUnits, int* piTurns /* = NULL */)
 {
 	int iDistance;
 
-	if (!pTarget)
+	if(!pTarget)
 	{
 		return false;
 	}
@@ -3871,12 +3802,12 @@ bool CanReachInXTurns(UnitHandle pUnit, CvPlot *pTarget, int iTurns, bool bIgnor
 	iDistance = plotDistance(pUnit->getX(), pUnit->getY(), pTarget->getX(), pTarget->getY());
 	// KWG: If the unit is a land unit that can embark, baseMoves() is only going to give correct value if the starting and ending locations
 	//		are in the same domain (LAND vs. SEA) and no transition occurs.
-	if (iTurns == 0 && iDistance >= pUnit->baseMoves())
+	if(iTurns == 0 && iDistance >= pUnit->baseMoves())
 	{
 		return false;
 	}
 
-	else if (iTurns > 0 && iDistance > (pUnit->baseMoves() * iTurns))
+	else if(iTurns > 0 && iDistance > (pUnit->baseMoves() * iTurns))
 	{
 		return false;
 	}
@@ -3895,24 +3826,24 @@ bool CanReachInXTurns(UnitHandle pUnit, CvPlot *pTarget, int iTurns, bool bIgnor
 /// How many turns will it take a unit to get to a target plot (returns MAX_INT if can't reach at all; returns 0 if makes it in 1 turn and has movement left)
 // Should call it with bIgnoreStacking true if want foolproof way to see if can make it in 0 turns (since that way doesn't open
 // open the 2nd layer of the pathfinder)
-int TurnsToReachTarget(UnitHandle pUnit, CvPlot *pTarget, bool bReusePaths, bool bIgnoreUnits, bool bIgnoreStacking)
+int TurnsToReachTarget(UnitHandle pUnit, CvPlot* pTarget, bool bReusePaths, bool bIgnoreUnits, bool bIgnoreStacking)
 {
 	int rtnValue = MAX_INT;
-	CvAStarNode *pNode = NULL;
+	CvAStarNode* pNode = NULL;
 
-	if (pTarget == pUnit->plot())
+	if(pTarget == pUnit->plot())
 	{
 		return 0;
 	}
 
-	if (pUnit)
+	if(pUnit)
 	{
 #ifdef PATH_FINDER_LOGGING
 		CvString strBaseString;
 		cvStopWatch kTimer(strBaseString, "Pathfinder.csv");
 #endif
 
-		if (bIgnoreUnits)
+		if(bIgnoreUnits)
 		{
 			GC.getIgnoreUnitsPathFinder().SetData(pUnit.pointer());
 			if (GC.getIgnoreUnitsPathFinder().GeneratePath(pUnit->getX(), pUnit->getY(), pTarget->getX(), pTarget->getY(), 0, bReusePaths))
@@ -3923,33 +3854,33 @@ int TurnsToReachTarget(UnitHandle pUnit, CvPlot *pTarget, bool bReusePaths, bool
 		else
 		{
 			int iFlags = MOVE_UNITS_IGNORE_DANGER;
-			if (bIgnoreStacking)
+			if(bIgnoreStacking)
 			{
 				iFlags |= MOVE_IGNORE_STACKING;
 			}
 
 			CvAssertMsg(pTarget != NULL, "Passed in a NULL destination to GeneratePath");
-			if (pTarget == NULL)
+			if(pTarget == NULL)
 			{
-				return rtnValue;
+				return false;
 			}
 
 			bool bSuccess;
 
 			GC.GetTacticalAnalysisMapFinder().SetData(pUnit.pointer());
 			bSuccess = GC.GetTacticalAnalysisMapFinder().GeneratePath(pUnit->getX(), pUnit->getY(), pTarget->getX(), pTarget->getY(), iFlags, bReusePaths);
-			if (bSuccess)
+			if(bSuccess)
 			{
 				pNode = GC.GetTacticalAnalysisMapFinder().GetLastNode();
 			}
 		}
 
-		if (pNode)
+		if(pNode)
 		{
 			rtnValue = pNode->m_iData2;
-			if (rtnValue == 1)
+			if(rtnValue == 1)
 			{
-				if (pNode->m_iData1 > 0)
+				if(pNode->m_iData1 > 0)
 				{
 					rtnValue = 0;
 				}
@@ -3958,7 +3889,7 @@ int TurnsToReachTarget(UnitHandle pUnit, CvPlot *pTarget, bool bReusePaths, bool
 
 #ifdef PATH_FINDER_LOGGING
 		// NOTE: because I'm creating the string after the cvStopWatch, the time it takes to create the string will be in the timer.
-		strBaseString.Format("TurnsToReachTarget, Turn %03d, Player: %d, Unit: %d, From X: %d, Y: %d, To X: %d, Y: %d, reuse=%d, ignoreUnits=%d, ignoreStacking=%d, turns=%d", GC.getGame().getElapsedGameTurns(), (int)pUnit->getOwner(), pUnit->GetID(), pUnit->getX(), pUnit->getY(), pTarget->getX(), pTarget->getY(), bReusePaths ? 1 : 0, bIgnoreUnits ? 1 : 0, bIgnoreStacking ? 1 : 0, rtnValue);
+		strBaseString.Format("TurnsToReachTarget, Turn %03d, Player: %d, Unit: %d, From X: %d, Y: %d, To X: %d, Y: %d, reuse=%d, ignoreUnits=%d, ignoreStacking=%d, turns=%d", GC.getGame().getElapsedGameTurns(), (int)pUnit->getOwner(), pUnit->GetID(), pUnit->getX(), pUnit->getY(), pTarget->getX(), pTarget->getY(), bReusePaths?1:0, bIgnoreUnits?1:0, bIgnoreStacking?1:0, rtnValue);
 		kTimer.SetText(strBaseString);
 #endif
 	}
@@ -3971,25 +3902,25 @@ int TurnsToReachTarget(UnitHandle pUnit, CvPlot *pTarget, bool bReusePaths, bool
 // A structure holding some unit values that are invariant during a path plan operation
 struct TradePathCacheData
 {
-	CvTeam *m_pTeam;
+	CvTeam* m_pTeam;
 	bool m_bCanEmbarkAllWaterPassage;
 	bool m_bIsRiverTradeRoad;
 	bool m_bIsMoveFriendlyWoodsAsRoad;
 
-	inline CvTeam &getTeam() const { return *m_pTeam; }
+	inline CvTeam& getTeam() const { return *m_pTeam; }
 	inline bool CanEmbarkAllWaterPassage() const { return m_bCanEmbarkAllWaterPassage; }
 	inline bool IsRiverTradeRoad() const { return m_bIsRiverTradeRoad; }
 	inline bool IsMoveFriendlyWoodsAsRoad() const { return m_bIsMoveFriendlyWoodsAsRoad; }
 };
 
 //	--------------------------------------------------------------------------------
-void TradePathInitialize(const void *pointer, CvAStar *finder)
+void TradePathInitialize(const void* pointer, CvAStar* finder)
 {
 	PlayerTypes ePlayer = (PlayerTypes)finder->GetInfo();
 
-	TradePathCacheData *pCacheData = reinterpret_cast<TradePathCacheData *>(finder->GetScratchBuffer());
+	TradePathCacheData* pCacheData = reinterpret_cast<TradePathCacheData*>(finder->GetScratchBuffer());
 
-	CvPlayer &kPlayer = GET_PLAYER(ePlayer);
+	CvPlayer& kPlayer = GET_PLAYER(ePlayer);
 	TeamTypes eTeam = kPlayer.getTeam();
 	pCacheData->m_pTeam = &GET_TEAM(eTeam);
 #if defined(MOD_BUGFIX_TRADE_ROUTES_EMBARK_ALL_WATER)
@@ -3998,7 +3929,7 @@ void TradePathInitialize(const void *pointer, CvAStar *finder)
 	pCacheData->m_bCanEmbarkAllWaterPassage = pCacheData->m_pTeam->canEmbarkAllWaterPassage();
 #endif
 
-	CvPlayerTraits *pPlayerTraits = kPlayer.GetPlayerTraits();
+	CvPlayerTraits* pPlayerTraits = kPlayer.GetPlayerTraits();
 	if (pPlayerTraits)
 	{
 		pCacheData->m_bIsRiverTradeRoad = pPlayerTraits->IsRiverTradeRoad();
@@ -4009,11 +3940,13 @@ void TradePathInitialize(const void *pointer, CvAStar *finder)
 		pCacheData->m_bIsRiverTradeRoad = false;
 		pCacheData->m_bIsMoveFriendlyWoodsAsRoad = false;
 	}
+
 }
 
 //	--------------------------------------------------------------------------------
-void TradePathUninitialize(const void *pointer, CvAStar *finder)
+void TradePathUninitialize(const void* pointer, CvAStar* finder)
 {
+
 }
 
 //	--------------------------------------------------------------------------------
@@ -4023,23 +3956,23 @@ int TradeRouteHeuristic(int iFromX, int iFromY, int iToX, int iToY)
 }
 
 //	--------------------------------------------------------------------------------
-int TradeRouteLandPathCost(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int TradeRouteLandPathCost(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
 	PlayerTypes ePlayer = (PlayerTypes)finder->GetInfo();
 
-	CvMap &kMap = GC.getMap();
+	CvMap& kMap = GC.getMap();
 	int iFromPlotX = parent->m_iX;
 	int iFromPlotY = parent->m_iY;
-	CvPlot *pFromPlot = kMap.plotUnchecked(iFromPlotX, iFromPlotY);
+	CvPlot* pFromPlot = kMap.plotUnchecked(iFromPlotX, iFromPlotY);
 
 	int iToPlotX = node->m_iX;
 	int iToPlotY = node->m_iY;
-	CvPlot *pToPlot = kMap.plotUnchecked(iToPlotX, iToPlotY);
+	CvPlot* pToPlot = kMap.plotUnchecked(iToPlotX, iToPlotY);
 
 	int iBaseCost = 100;
 	int iCost = iBaseCost;
 
-	const TradePathCacheData *pCacheData = reinterpret_cast<const TradePathCacheData *>(finder->GetScratchBuffer());
+	const TradePathCacheData* pCacheData = reinterpret_cast<const TradePathCacheData*>(finder->GetScratchBuffer());
 	FeatureTypes eFeature = pToPlot->getFeatureType();
 
 	// super duper low costs for moving along routes
@@ -4081,19 +4014,18 @@ int TradeRouteLandPathCost(CvAStarNode *parent, CvAStarNode *node, int data, con
 	{
 		iCost += 1000;
 	}
-
+	
 	// Penalty for ending a turn on a mountain
 #if defined(MOD_GLOBAL_ALPINE_PASSES)
 	bool bMountain = pToPlot->isMountain();
-	if (bMountain && MOD_GLOBAL_ALPINE_PASSES && pToPlot->getRouteType() != NO_ROUTE)
-	{
+	if (bMountain && MOD_GLOBAL_ALPINE_PASSES && pToPlot->getRouteType() != NO_ROUTE) {
 		// Any land unit may travel over a mountain with a pass
 		bMountain = false;
 	}
 
 	if (pToPlot->isImpassable() || bMountain)
 #else
-	if (pToPlot->isImpassable() || pToPlot->isMountain())
+	if(pToPlot->isImpassable() || pToPlot->isMountain())
 #endif
 	{
 		iCost += 1000;
@@ -4106,18 +4038,18 @@ int TradeRouteLandPathCost(CvAStarNode *parent, CvAStarNode *node, int data, con
 }
 
 //	--------------------------------------------------------------------------------
-int TradeRouteLandValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int TradeRouteLandValid(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
-	if (parent == NULL)
+	if(parent == NULL)
 	{
 		return TRUE;
 	}
 
-	CvMap &kMap = GC.getMap();
-	CvPlot *pNewPlot = kMap.plotUnchecked(node->m_iX, node->m_iY);
+	CvMap& kMap = GC.getMap();
+	CvPlot* pNewPlot = kMap.plotUnchecked(node->m_iX, node->m_iY);
 
 #if !defined(MOD_BUGFIX_MINOR)
-	if (kMap.plotUnchecked(parent->m_iX, parent->m_iY)->getArea() != pNewPlot->getArea())
+	if(kMap.plotUnchecked(parent->m_iX, parent->m_iY)->getArea() != pNewPlot->getArea())
 	{
 		return FALSE;
 	}
@@ -4126,8 +4058,7 @@ int TradeRouteLandValid(CvAStarNode *parent, CvAStarNode *node, int data, const 
 	if (pNewPlot->isWater())
 	{
 #if defined(MOD_BUGFIX_MINOR)
-		if (pNewPlot->IsAllowsWalkWater())
-		{
+		if (pNewPlot->IsAllowsWalkWater()) {
 			return TRUE;
 		}
 #endif
@@ -4136,11 +4067,10 @@ int TradeRouteLandValid(CvAStarNode *parent, CvAStarNode *node, int data, const 
 	}
 
 #if defined(MOD_BUGFIX_MINOR)
-	CvPlot *pOldPlot = kMap.plotUnchecked(parent->m_iX, parent->m_iY);
+	CvPlot* pOldPlot = kMap.plotUnchecked(parent->m_iX, parent->m_iY);
 	if (pOldPlot->getArea() != pNewPlot->getArea())
 	{
-		if (pOldPlot->IsAllowsWalkWater())
-		{
+		if (pOldPlot->IsAllowsWalkWater()) {
 			return TRUE;
 		}
 
@@ -4150,8 +4080,7 @@ int TradeRouteLandValid(CvAStarNode *parent, CvAStarNode *node, int data, const 
 
 #if defined(MOD_GLOBAL_ALPINE_PASSES)
 	bool bMountain = pNewPlot->isMountain();
-	if (bMountain && MOD_GLOBAL_ALPINE_PASSES && pNewPlot->getRouteType() != NO_ROUTE)
-	{
+	if (bMountain && MOD_GLOBAL_ALPINE_PASSES && pNewPlot->getRouteType() != NO_ROUTE) {
 		// Any land unit may travel over a mountain with a pass
 		bMountain = false;
 	}
@@ -4169,18 +4098,18 @@ int TradeRouteLandValid(CvAStarNode *parent, CvAStarNode *node, int data, const 
 
 //	--------------------------------------------------------------------------------
 /// slewis's fault
-int TradeRouteWaterPathCost(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int TradeRouteWaterPathCost(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
-	CvMap &kMap = GC.getMap();
-	const TradePathCacheData *pCacheData = reinterpret_cast<const TradePathCacheData *>(finder->GetScratchBuffer());
+	CvMap& kMap = GC.getMap();
+	const TradePathCacheData* pCacheData = reinterpret_cast<const TradePathCacheData*>(finder->GetScratchBuffer());
 
 	int iFromPlotX = parent->m_iX;
 	int iFromPlotY = parent->m_iY;
-	CvPlot *pFromPlot = kMap.plotUnchecked(iFromPlotX, iFromPlotY);
+	CvPlot* pFromPlot = kMap.plotUnchecked(iFromPlotX, iFromPlotY);
 
 	int iToPlotX = node->m_iX;
 	int iToPlotY = node->m_iY;
-	CvPlot *pToPlot = kMap.plotUnchecked(iToPlotX, iToPlotY);
+	CvPlot* pToPlot = kMap.plotUnchecked(iToPlotX, iToPlotY);
 
 	int iBaseCost = 100;
 	int iCost = iBaseCost;
@@ -4216,7 +4145,7 @@ int TradeRouteWaterPathCost(CvAStarNode *parent, CvAStarNode *node, int data, co
 		}
 		else
 		{
-			if (pToPlot->getTerrainType() != (TerrainTypes)GC.getSHALLOW_WATER_TERRAIN()) // Quicker isShallowWater test, since we already know the plot is water
+			if (pToPlot->getTerrainType() != (TerrainTypes) GC.getSHALLOW_WATER_TERRAIN())	// Quicker isShallowWater test, since we already know the plot is water
 			{
 				if (!pCacheData->CanEmbarkAllWaterPassage())
 				{
@@ -4225,7 +4154,7 @@ int TradeRouteWaterPathCost(CvAStarNode *parent, CvAStarNode *node, int data, co
 			}
 		}
 
-		if (pToPlot->isImpassable())
+		if(pToPlot->isImpassable())
 		{
 			iCost += 1000;
 		}
@@ -4238,17 +4167,17 @@ int TradeRouteWaterPathCost(CvAStarNode *parent, CvAStarNode *node, int data, co
 }
 
 //	--------------------------------------------------------------------------------
-int TradeRouteWaterValid(CvAStarNode *parent, CvAStarNode *node, int data, const void *pointer, CvAStar *finder)
+int TradeRouteWaterValid(CvAStarNode* parent, CvAStarNode* node, int data, const void* pointer, CvAStar* finder)
 {
-	if (parent == NULL)
+	if(parent == NULL)
 	{
 		return TRUE;
 	}
 
-	const TradePathCacheData *pCacheData = reinterpret_cast<const TradePathCacheData *>(finder->GetScratchBuffer());
+	const TradePathCacheData* pCacheData = reinterpret_cast<const TradePathCacheData*>(finder->GetScratchBuffer());
 
-	CvMap &kMap = GC.getMap();
-	CvPlot *pNewPlot = kMap.plotUnchecked(node->m_iX, node->m_iY);
+	CvMap& kMap = GC.getMap();
+	CvPlot* pNewPlot = kMap.plotUnchecked(node->m_iX, node->m_iY);
 
 #if defined(MOD_GLOBAL_PASSABLE_FORTS)
 	if (!(pNewPlot->isCity() || pNewPlot->isPassableImprovement()))
@@ -4261,7 +4190,7 @@ int TradeRouteWaterValid(CvAStarNode *parent, CvAStarNode *node, int data, const
 			return FALSE;
 		}
 
-		if (pNewPlot->getTerrainType() != (TerrainTypes)GC.getSHALLOW_WATER_TERRAIN()) // Quicker shallow water test since we know that the plot is water already
+		if (pNewPlot->getTerrainType() != (TerrainTypes) GC.getSHALLOW_WATER_TERRAIN())	// Quicker shallow water test since we know that the plot is water already
 		{
 			if (!pCacheData->CanEmbarkAllWaterPassage())
 			{
@@ -4269,20 +4198,20 @@ int TradeRouteWaterValid(CvAStarNode *parent, CvAStarNode *node, int data, const
 			}
 		}
 
-		CvPlot *pParentPlot = kMap.plotUnchecked(parent->m_iX, parent->m_iY);
+		CvPlot* pParentPlot = kMap.plotUnchecked(parent->m_iX, parent->m_iY);
 #if defined(MOD_GLOBAL_PASSABLE_FORTS)
 		if (!(pParentPlot->isCity() || pParentPlot->isPassableImprovement()))
 #else
 		if (!pParentPlot->isCity())
 #endif
 		{
-			if (pParentPlot->getArea() != pNewPlot->getArea())
+			if(pParentPlot->getArea() != pNewPlot->getArea())
 			{
 				return FALSE;
 			}
 		}
 
-		if (pNewPlot->isImpassable())
+		if(pNewPlot->isImpassable())
 		{
 			return FALSE;
 		}
@@ -4294,17 +4223,17 @@ int TradeRouteWaterValid(CvAStarNode *parent, CvAStarNode *node, int data, const
 //	--------------------------------------------------------------------------------
 // Copy the supplied node and its parent nodes into an array of simpler path nodes for caching purposes.
 // It is ok to pass in NULL, the resulting array will contain zero elements
-// static
-void CvAStar::CopyPath(const CvAStarNode *pkEndNode, CvPathNodeArray &kPathArray)
+//static
+void CvAStar::CopyPath(const CvAStarNode* pkEndNode, CvPathNodeArray& kPathArray)
 {
-	if (pkEndNode != NULL)
+	if(pkEndNode != NULL)
 	{
-		const CvAStarNode *pkNode = pkEndNode;
+		const CvAStarNode* pkNode = pkEndNode;
 
 		// Count the number of nodes
 		uint uiNodeCount = 1;
 
-		while (pkNode->m_pParent != NULL)
+		while(pkNode->m_pParent != NULL)
 		{
 			++uiNodeCount;
 			pkNode = pkNode->m_pParent;
@@ -4316,22 +4245,22 @@ void CvAStar::CopyPath(const CvAStarNode *pkEndNode, CvPathNodeArray &kPathArray
 		kPathArray[0] = *pkNode;
 
 		uint uiIndex = 1;
-		while (pkNode->m_pParent != NULL)
+		while(pkNode->m_pParent != NULL)
 		{
 			pkNode = pkNode->m_pParent;
 			kPathArray[uiIndex++] = *pkNode;
 		}
 	}
 	else
-		kPathArray.setsize(0); // Setting the size to 0 rather than clearing so that the array data is not deleted.  Helps with memory thrashing.
+		kPathArray.setsize(0);	// Setting the size to 0 rather than clearing so that the array data is not deleted.  Helps with memory thrashing.
 }
 
 //	---------------------------------------------------------------------------
-const CvPathNode *CvPathNodeArray::GetTurnDest(int iTurn)
+const CvPathNode* CvPathNodeArray::GetTurnDest(int iTurn)
 {
-	for (uint i = size(); i--;)
+	for (uint i = size(); i--; )
 	{
-		const CvPathNode &kNode = at(i);
+		const CvPathNode& kNode = at(i);
 		if (i == 0)
 		{
 			// Last node, only return it if it is the desired turn
@@ -4342,7 +4271,7 @@ const CvPathNode *CvPathNodeArray::GetTurnDest(int iTurn)
 		else
 		{
 			// Is this node the correct turn and the next node is a turn after it?
-			if (kNode.m_iData2 == iTurn && at(i - 1).m_iData2 > iTurn)
+			if (kNode.m_iData2 == iTurn && at(i-1).m_iData2 > iTurn)
 				return &kNode;
 		}
 	}
