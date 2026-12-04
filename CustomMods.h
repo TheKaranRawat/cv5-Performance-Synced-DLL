@@ -338,7 +338,7 @@
 #define MOD_AI_GREAT_PEOPLE_CHOICES                 gCustomMods.isAI_GREAT_PEOPLE_CHOICES()
 
 // Enables JdH's MP Diplomacy code (v84)
-#define MOD_AI_MP_DIPLOMACY                         gCustomMods.isAI_MP_DIPLOMACY()
+// #define MOD_AI_MP_DIPLOMACY                         gCustomMods.isAI_MP_DIPLOMACY()
 
 // Features from the "Smart AI V3 mod" by Ninakoru - see http://forums.civfanatics.com/showthread.php?t=562319 (v85)
 #define MOD_AI_SMART_V3                             gCustomMods.isAI_SMART_V3()
