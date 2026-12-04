@@ -1,5 +1,5 @@
 /*	-------------------------------------------------------------------------------------------------------
-	© 1991-2012 Take-Two Interactive Software and its subsidiaries.  Developed by Firaxis Games.  
+	ï¿½ 1991-2012 Take-Two Interactive Software and its subsidiaries.  Developed by Firaxis Games.  
 	Sid Meier's Civilization V, Civ, Civilization, 2K Games, Firaxis Games, Take-Two Interactive Software 
 	and their respective logos are all trademarks of Take-Two interactive Software, Inc.  
 	All other marks and trademarks are the property of their respective owners.  
@@ -1043,6 +1043,23 @@ int CvDealAI::GetTradeItemValue(TradeableItems eItem, bool bFromMe, PlayerTypes 
 #endif
 
 	CvAssertMsg(iItemValue >= 0, "DEAL_AI: Trade Item value is negative.  Please send Jon this with your last 5 autosaves and what changelist # you're playing.");
+
+	// Charge humans 50% more for non-gold items
+	if (bFromMe
+		&& GET_PLAYER(eOtherPlayer).isHuman()
+		&& eItem != TRADE_ITEM_GOLD
+		&& eItem != TRADE_ITEM_GOLD_PER_TURN
+		&& iItemValue > 0
+		&& iItemValue < 100000)   // leave "never trade" values alone
+	{
+		iItemValue = (iItemValue * 200) / 100;	//200% more
+	}
+
+	// AI values the human's non-gold items 50% higher
+	if (!bFromMe && GET_PLAYER(eOtherPlayer).isHuman() && eItem != TRADE_ITEM_GOLD && eItem != TRADE_ITEM_GOLD_PER_TURN && iItemValue > 0 && iItemValue < 100000)
+	{
+		iItemValue = (iItemValue * 150) / 100;	//150% more
+	}
 
 	return iItemValue;
 }
