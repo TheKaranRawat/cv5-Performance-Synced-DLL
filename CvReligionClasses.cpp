@@ -2624,11 +2624,11 @@ bool CvGameReligions::IsPreferredByCivInGame(ReligionTypes eReligion)
 bool CvGameReligions::CheckSpawnGreatProphet(CvPlayer& kPlayer)
 {
 	// Cap: no more than 3 Great Prophets per civ
-	if (kPlayer.GetReligions()->GetNumProphetsSpawned() >= 3)
+	if (kPlayer.GetReligions()->GetNumProphetsSpawned(false) >= 3)
 	{
 		return false;
 	}
-	
+
 #if defined(MOD_BUGFIX_UNITCLASS_NOT_UNIT)
 	UnitTypes eUnit = kPlayer.GetSpecificUnitType("UNITCLASS_PROPHET", true);
 #else
