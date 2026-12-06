@@ -1559,145 +1559,49 @@ void CvGame::update()
 				gDLL->AutoSave(true);
 			}
 
-			const bool bSinglePlayerFastAI = !isNetworkMultiPlayer() && !isPbem() && !isHotSeat() && !gDLL->GetAutorun();
-			const DWORD dwBatchStart = bSinglePlayerFastAI ? GetTickCount() : 0;
-			int iBatchSlices = 0;
-
-			for (;;)
+			// If there are no active players, move on to the AI
+			if(getNumGameTurnActive() == 0)
 			{
-				// If there are no active players, move on to the AI
-				if (getNumGameTurnActive() == 0)
-				{
-					if (gDLL->CanAdvanceTurn())
-						doTurn();
-				}
+				if(gDLL->CanAdvanceTurn())
+					doTurn();
+			}
 
-				bool bWasAiSlice = false;
-				if (!isPaused()) // Check for paused again, the doTurn call might have called something that paused the game and we don't want an update to sneak through
+			if(!isPaused())	// Check for paused again, the doTurn call might have called something that paused the game and we don't want an update to sneak through
+			{
+				updateScore();
+
+				updateWar();
+
+				updateMoves();
+
+				if(!isPaused())	// And again, the player can change after the automoves and that can pause the game
 				{
-					if (bSinglePlayerFastAI)
+					updateTimers();
+
+					UpdatePlayers(); // slewis added!
+
+					testAlive();
+
+					if((getAIAutoPlay() == 0) && !(gDLL->GetAutorun()) && GAMESTATE_EXTENDED != getGameState())
 					{
-						for (int iP = 0; iP < MAX_PLAYERS; ++iP)
+						if(CvPreGame::slotStatus(getActivePlayer()) != SS_OBSERVER && !GET_PLAYER(getActivePlayer()).isAlive())
 						{
-							CvPlayer &kP = GET_PLAYER((PlayerTypes)iP);
-							if (kP.isAlive() && kP.isTurnActive())
-							{
-								bWasAiSlice = !kP.isHuman();
-								break;
-							}
+							setGameState(GAMESTATE_OVER);
 						}
 					}
 
-					updateScore();
+					CheckPlayerTurnDeactivate();
 
-					updateWar();
-
-					updateMoves();
-
-					if (!isPaused()) // And again, the player can change after the automoves and that can pause the game
-					{
-						updateTimers();
-
-						UpdatePlayers(); // slewis added!
-
-						testAlive();
-
-						if ((getAIAutoPlay() == 0) && !(gDLL->GetAutorun()) && GAMESTATE_EXTENDED != getGameState())
-						{
-							if (CvPreGame::slotStatus(getActivePlayer()) != SS_OBSERVER && !GET_PLAYER(getActivePlayer()).isAlive())
-							{
-								setGameState(GAMESTATE_OVER);
-							}
-						}
-
-						CheckPlayerTurnDeactivate();
-
-						changeTurnSlice(1);
+					changeTurnSlice(1);
 
 #if defined(MOD_AI_MP_DIPLOMACY)
-						if (MOD_AI_MP_DIPLOMACY)
-						{
-							// JdH: humans may have been activated, check for AI diplomacy
-							CvDiplomacyRequests::DoAIDiplomacyWithHumans();
-						}
+					if (MOD_AI_MP_DIPLOMACY) {
+						// JdH: humans may have been activated, check for AI diplomacy
+						CvDiplomacyRequests::DoAIDiplomacyWithHumans();
+					}
 #endif
 
-						gDLL->FlushTurnReminders();
-					}
-				}
-
-				// Single-Player zero-sleep AI turn-slice batching (eliminates EXE hardcoded 0.1f/109.4ms sleep per AI player).
-				// Yield immediately if any DLL call queued an async EXE message so the EXE dispatches it on the same slice as Stock.
-				if (!bSinglePlayerFastAI)
-				{
-					break;
-				}
-				if (ConsumePendingExeMessage())
-				{
-					break;
-				}
-				if (IsWaitingForBlockingInput() || GC.GetEngineUserInterface()->isDiploActive())
-				{
-					break;
-				}
-				if (isPaused() || getGameState() == GAMESTATE_OVER)
-				{
-					break;
-				}
-				if (++iBatchSlices >= 512)
-				{
-					break;
-				}
-				if ((GetTickCount() - dwBatchStart) >= 3000)
-				{
-					break;
-				}
-
-				bool bContinueFastAI = false;
-				if (getNumGameTurnActive() == 0)
-				{
-					bContinueFastAI = bWasAiSlice && gDLL->CanAdvanceTurn();
-				}
-				else
-				{
-					for (int iP = 0; iP < MAX_PLAYERS; ++iP)
-					{
-						CvPlayer &kNext = GET_PLAYER((PlayerTypes)iP);
-						if (kNext.isAlive() && kNext.isTurnActive())
-						{
-							if (kNext.isHuman())
-							{
-								// Human clicked End Turn with QuickMovement ON: batch through
-								// automated worker / queued-move mission-timer slices.
-								if (kNext.isEndTurn() && CvPreGame::quickMovement() && !kNext.hasBusyCity() && !kNext.HasActiveDiplomacyRequests())
-								{
-									bool bAnyCombat = false;
-									int iULoop = 0;
-									for (const CvUnit *pU = kNext.firstUnit(&iULoop); pU != NULL; pU = kNext.nextUnit(&iULoop))
-									{
-										if (pU->isInCombat())
-										{
-											bAnyCombat = true;
-											break;
-										}
-									}
-									if (!bAnyCombat)
-									{
-										bContinueFastAI = true;
-									}
-								}
-							}
-							else if (!kNext.hasBusyUnitOrCity() && !kNext.HasActiveDiplomacyRequests())
-							{
-								bContinueFastAI = true;
-							}
-							break;
-						}
-					}
-				}
-				if (!bContinueFastAI)
-				{
-					break;
+					gDLL->FlushTurnReminders();
 				}
 			}
 
@@ -10773,7 +10677,6 @@ void CvGame::DoMinorPledgeProtection(PlayerTypes eMajor, PlayerTypes eMinor, boo
 	}
 
 	gDLL->sendMinorPledgeProtection(eMajor, eMinor, bProtect, bPledgeNowBroken);
-	NotifyPendingExeMessage();
 }
 
 //	--------------------------------------------------------------------------------
@@ -10784,7 +10687,6 @@ void CvGame::DoMinorGiftGold(PlayerTypes eMinor, int iNumGold)
 	CvAssertMsg(eMinor < MAX_CIV_PLAYERS, "eMinor is not in expected range (invalid Index)");
 
 	gDLL->sendMinorGiftGold(eMinor, iNumGold);
-	NotifyPendingExeMessage();
 }
 
 //	--------------------------------------------------------------------------------
@@ -10797,7 +10699,6 @@ void CvGame::DoMinorGiftTileImprovement(PlayerTypes eMajor, PlayerTypes eMinor, 
 	CvAssertMsg(eMinor < MAX_CIV_PLAYERS, "eMinor is not in expected range (invalid Index)");
 
 	gDLL->sendMinorGiftTileImprovement(eMajor, eMinor, iPlotX, iPlotY);
-	NotifyPendingExeMessage();
 }
 
 //	--------------------------------------------------------------------------------
@@ -10813,7 +10714,6 @@ void CvGame::DoMinorBullyGold(PlayerTypes eBully, PlayerTypes eMinor)
 	int iGold = GET_PLAYER(eMinor).GetMinorCivAI()->GetBullyGoldAmount(eBully);
 
 	gDLL->sendMinorBullyGold(eBully, eMinor, iGold);
-	NotifyPendingExeMessage();
 }
 
 //	--------------------------------------------------------------------------------
@@ -10832,7 +10732,6 @@ void CvGame::DoMinorBullyUnit(PlayerTypes eBully, PlayerTypes eMinor)
 #endif
 
 	gDLL->sendMinorBullyUnit(eBully, eMinor, eUnitType);
-	NotifyPendingExeMessage();
 }
 
 //	--------------------------------------------------------------------------------
@@ -10845,23 +10744,9 @@ void CvGame::DoMinorBuyout(PlayerTypes eMajor, PlayerTypes eMinor)
 	CvAssertMsg(eMinor < MAX_CIV_PLAYERS, "eMinor is not in expected range (invalid Index)");
 
 	gDLL->sendMinorBuyout(eMajor, eMinor);
-	NotifyPendingExeMessage();
 }
 
-static bool s_bPendingExeMessage = false;
 
-void CvGame::NotifyPendingExeMessage()
-{
-	s_bPendingExeMessage = true;
-}
-
-bool CvGame::ConsumePendingExeMessage()
-{
-	if (!s_bPendingExeMessage)
-		return false;
-	s_bPendingExeMessage = false;
-	return true;
-}
 
 //	--------------------------------------------------------------------------------
 /// Notification letting all non-party players know that two teams made a Research Agreement.  This is in CvGame because we only want it called once, and if it were in CvDealClasses it would be called twice, or have to be special-cased, so we'll special-case it here instead
