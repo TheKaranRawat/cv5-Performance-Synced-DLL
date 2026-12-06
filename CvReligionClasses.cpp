@@ -638,6 +638,7 @@ void CvGameReligions::DoPlayerTurn(CvPlayer& kPlayer)
 		}
 
 		gDLL->SendFaithPurchase(kPlayer.GetID(), NO_AUTOMATIC_FAITH_PURCHASE, 0);
+		CvGame::NotifyPendingExeMessage();
 	}
 }
 
