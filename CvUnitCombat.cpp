@@ -27,6 +27,17 @@
 #define POST_QUICK_COMBAT_DELAY	110
 #define POST_COMBAT_DELAY		1
 
+static bool ShouldAnimateCombat(const CvUnit *pAttacker, const CvUnit *pDefender, const CvCombatInfo &kInfo)
+{
+	if (!pAttacker || !pDefender)
+		return false;
+
+	if (!pAttacker->isHuman())
+		return false;
+
+	return kInfo.getFinalDamage(BATTLE_UNIT_DEFENDER) >= pDefender->GetMaxHitPoints();
+}
+
 //	---------------------------------------------------------------------------
 static int GetPostCombatDelay()
 {
@@ -3441,8 +3452,8 @@ CvUnitCombat::ATTACK_RESULT CvUnitCombat::Attack(CvUnit& kAttacker, CvPlot& targ
 			uint uiParentEventID = 0;
 			// Send the combat message if the target plot is visible.
 			bool isTargetVisibleToActivePlayer = targetPlot.isActiveVisible(false);
-			bool quickCombat = CvPreGame::quickCombat();
-			if(!quickCombat)
+			bool bAnimate = ShouldAnimateCombat(&kAttacker, pDefender.pointer(), kCombatInfo);
+			if (bAnimate)
 			{
 				// Center camera here!
 				if(isTargetVisibleToActivePlayer)
@@ -3513,7 +3524,8 @@ CvUnitCombat::ATTACK_RESULT CvUnitCombat::AttackRanged(CvUnit& kAttacker, int iX
 
 	kAttacker.SetAutomateType(NO_AUTOMATE);
 
-	bool bDoImmediate = CvPreGame::quickCombat();
+	// bool bDoImmediate = CvPreGame::quickCombat();
+	bool bDoImmediate = true; // default: no animation (cities can't be killed by ranged)
 	// Range-striking a Unit
 	if(!pPlot->isCity())
 	{
@@ -3547,6 +3559,7 @@ CvUnitCombat::ATTACK_RESULT CvUnitCombat::AttackRanged(CvUnit& kAttacker, int iX
 		CvCombatInfo kCombatInfo;
 		CvUnitCombat::GenerateRangedCombatInfo(kAttacker, pDefender, *pPlot, &kCombatInfo);
 		CvAssertMsg(!kAttacker.isDelayedDeath() && !pDefender->isDelayedDeath(), "Trying to battle and one of the units is already dead!");
+		bDoImmediate = !ShouldAnimateCombat(&kAttacker, pDefender, kCombatInfo);
 
 		uint uiParentEventID = 0;
 		if(!bDoImmediate)
