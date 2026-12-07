@@ -1052,13 +1052,13 @@ int CvDealAI::GetTradeItemValue(TradeableItems eItem, bool bFromMe, PlayerTypes 
 		&& iItemValue > 0
 		&& iItemValue < 100000)   // leave "never trade" values alone
 	{
-		iItemValue = (iItemValue * 200) / 100;	//200% more
+		iItemValue = (iItemValue * 130) / 100;	//200% more
 	}
 
 	// AI values the human's non-gold items 50% higher
 	if (!bFromMe && GET_PLAYER(eOtherPlayer).isHuman() && eItem != TRADE_ITEM_GOLD && eItem != TRADE_ITEM_GOLD_PER_TURN && iItemValue > 0 && iItemValue < 100000)
 	{
-		iItemValue = (iItemValue * 150) / 100;	//150% more
+		iItemValue = (iItemValue * 130) / 100;	//150% more
 	}
 
 	return iItemValue;
