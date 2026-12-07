@@ -4858,6 +4858,14 @@ MinorCivApproachTypes CvDiplomacyAI::GetBestApproachTowardsMinorCiv(PlayerTypes 
 	////////////////////////////////////
 	// CAN WE DECLARE WAR?
 	////////////////////////////////////
+	////////////////////////////////////
+	// NEVER CONQUER OR BULLY CITY-STATES
+	////////////////////////////////////
+	// Large negative (not 0) so IGNORE/FRIENDLY/PROTECTIVE always win, and so this also
+	// applies when we're already at war with the minor (the stock code skips that case)
+	viApproachWeights[MINOR_CIV_APPROACH_CONQUEST] = -1000000;
+	viApproachWeights[MINOR_CIV_APPROACH_BULLY] = -1000000;   // delete this line if you still want bullying
+
 #if defined(MOD_EVENTS_WAR_AND_PEACE)
 	if(!GET_TEAM(GetTeam()).canDeclareWar(GET_PLAYER(ePlayer).getTeam(), GetPlayer()->GetID()))
 #else
@@ -6100,8 +6108,12 @@ void CvDiplomacyAI::DoMakeWarOnPlayer(PlayerTypes eTargetPlayer)
 	// Minor Civ
 	if(GET_PLAYER(eTargetPlayer).isMinorCiv())
 	{
-		bWantToAttack = !bAtWarWithAtLeastOneMajor && (GetMinorCivApproach(eTargetPlayer) == MINOR_CIV_APPROACH_CONQUEST);
+		// bWantToAttack = !bAtWarWithAtLeastOneMajor && (GetMinorCivApproach(eTargetPlayer) == MINOR_CIV_APPROACH_CONQUEST);
+		// pOperation = GetPlayer()->GetMilitaryAI()->GetCityStateAttackOperation(eTargetPlayer);
+		
+		bWantToAttack = false;   // AI never attacks city-states
 		pOperation = GetPlayer()->GetMilitaryAI()->GetCityStateAttackOperation(eTargetPlayer);
+	
 	}
 	// Major Civ
 	else
