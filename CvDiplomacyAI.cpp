@@ -17,6 +17,7 @@
 #include "CvGameCoreUtils.h"
 #include "CvNotifications.h"
 #include "CvDiplomacyRequests.h"
+#include "CvCrashHandler.h"
 
 // must be included after all other headers
 #include "LintFree.h"
@@ -2201,6 +2202,7 @@ void CvDiplomacyAI::DoTurn(PlayerTypes eTargetPlayer, DiplomacyPlayerType eTarge
 void CvDiplomacyAI::DoTurn(PlayerTypes eTargetPlayer)
 #endif
 {
+	CRASH_CRUMB("DiplomacyAI::DoTurn", (int)m_pPlayer->GetID());
 #if defined(MOD_AI_MP_DIPLOMACY)
 	m_eTargetPlayerType = eTargetPlayerType;
 #endif

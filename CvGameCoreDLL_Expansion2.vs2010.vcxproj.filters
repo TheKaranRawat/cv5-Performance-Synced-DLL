@@ -521,6 +521,9 @@
     <ClCompile Include="CvEventLog.cpp">
       <Filter>CustomMods</Filter>
     </ClCompile>
+    <ClCompile Include="CvCrashHandler.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="banned.h">
@@ -1059,6 +1062,9 @@
     </ClInclude>
     <ClInclude Include="CvEventLog.h">
       <Filter>CustomMods</Filter>
+    </ClInclude>
+    <ClInclude Include="CvCrashHandler.h">
+      <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

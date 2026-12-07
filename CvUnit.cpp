@@ -36,6 +36,7 @@
 #include "CvAchievementUnlocker.h"
 #include "CvMilitaryAI.h"
 #include "CvTypes.h"
+#include "CvCrashHandler.h"
 
 #include "CvDllPlot.h"
 #include "CvDllUnit.h"
@@ -2110,7 +2111,8 @@ bool CvUnit::getCaptureDefinition(CvUnitCaptureDefinition* pkCaptureDef, PlayerT
 
 //	----------------------------------------------------------------------------
 void CvUnit::doTurn()
-{
+{	
+	CRASH_CRUMB("CvUnit::doTurn", (int)getOwner(), GetID());
 	VALIDATE_OBJECT
 	CvAssertMsg(!IsDead(), "isDead did not return false as expected");
 
@@ -23076,6 +23078,7 @@ bool CvUnit::UnitAttack(int iX, int iY, int iFlags, int iSteps)
 //	---------------------------------------------------------------------------
 bool CvUnit::UnitMove(CvPlot* pPlot, bool bCombat, CvUnit* pCombatUnit, bool bEndMove)
 {
+	CRASH_CRUMB("Unit::UnitMove", (int)getOwner(), GetID(), pPlot ? pPlot->GetPlotIndex() : -1);
 	VALIDATE_OBJECT
 	bool bCanMoveIntoPlot = false;
 	if(canMove() && pPlot)
@@ -23544,6 +23547,7 @@ bool CvUnit::CanDoInterfaceMode(InterfaceModeTypes eInterfaceMode, bool bTestVis
 /// Queue up a new mission
 void CvUnit::PushMission(MissionTypes eMission, int iData1, int iData2, int iFlags, bool bAppend, bool bManual, MissionAITypes eMissionAI, CvPlot* pMissionAIPlot, CvUnit* pMissionAIUnit)
 {
+	CRASH_CRUMB("Unit::PushMission", (int)getOwner(), GetID(), eMission);
 	VALIDATE_OBJECT
 	CvUnitMission::PushMission(this, eMission, iData1, iData2, iFlags, bAppend, bManual, eMissionAI, pMissionAIPlot, pMissionAIUnit);
 }

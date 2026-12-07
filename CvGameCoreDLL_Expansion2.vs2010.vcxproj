@@ -84,6 +84,7 @@
     <ClCompile Include="CustomMods.cpp" />
     <ClCompile Include="CvAchievementInfo.cpp" />
     <ClCompile Include="CvCityManager.cpp" />
+    <ClCompile Include="CvCrashHandler.cpp" />
     <ClCompile Include="CvEventLog.cpp" />
     <ClCompile Include="CvGreatPersonInfo.cpp" />
     <ClCompile Include="CvPlotInfo.cpp" />
@@ -276,6 +277,7 @@
     <ClInclude Include="CvCityManager.h" />
     <ClInclude Include="CvCitySpecializationAI.h" />
     <ClInclude Include="CvCityStrategyAI.h" />
+    <ClInclude Include="CvCrashHandler.h" />
     <ClInclude Include="CvCultureClasses.h" />
     <ClInclude Include="CvDangerPlots.h" />
     <ClInclude Include="CvDatabaseUtility.h" />

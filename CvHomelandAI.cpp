@@ -1,5 +1,5 @@
 /*	-------------------------------------------------------------------------------------------------------
-	© 1991-2012 Take-Two Interactive Software and its subsidiaries.  Developed by Firaxis Games.  
+	ï¿½ 1991-2012 Take-Two Interactive Software and its subsidiaries.  Developed by Firaxis Games.  
 	Sid Meier's Civilization V, Civ, Civilization, 2K Games, Firaxis Games, Take-Two Interactive Software 
 	and their respective logos are all trademarks of Take-Two interactive Software, Inc.  
 	All other marks and trademarks are the property of their respective owners.  
@@ -18,6 +18,7 @@
 #include "CvTypes.h"
 #if defined(MOD_AI_SMART_V3)
 #include "CvMilitaryAI.h"
+#include "CvCrashHandler.h"
 #endif
 
 // must be included after all other headers
@@ -143,6 +144,7 @@ void CvHomelandAI::DoTurn()
 /// Update the AI for units
 void CvHomelandAI::Update()
 {
+	CRASH_CRUMB("HomelandAI::Update", (int)m_pPlayer->GetID());
 	AI_PERF_FORMAT("AI-perf.csv", ("Homeland AI, Turn %03d, %s", GC.getGame().getElapsedGameTurns(), m_pPlayer->getCivilizationShortDescription()));
 
 	// Make sure we have a unit to handle

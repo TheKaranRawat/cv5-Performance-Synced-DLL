@@ -37,6 +37,7 @@
 #include "CvDangerPlots.h"
 #include "CvCityConnections.h"
 #include "CvNotifications.h"
+#include "CvCrashHandler.h"
 #if defined(MOD_API_PLAYER_LOGS)
 #include "CvEventLog.h"
 #endif
@@ -4770,6 +4771,7 @@ ArtStyleTypes CvPlayer::getArtStyleType() const
 //	---------------------------------------------------------------------------
 void CvPlayer::doTurn()
 {
+	CRASH_CRUMB("CvPlayer::doTurn", (int)GetID());
 	// CUSTOMLOG("***** STARTING TURN %i for player %i (%s)", GC.getGame().getGameTurn(), GetID(), getCivilizationShortDescription())
 	// Time building of these maps
 	AI_PERF_FORMAT("AI-perf.csv", ("CvPlayer::doTurn(), Turn %d, %s", GC.getGame().getGameTurn(), getCivilizationShortDescription()));
