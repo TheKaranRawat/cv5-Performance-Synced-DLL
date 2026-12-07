@@ -68,6 +68,20 @@
 #define GET_MY_PLAYER() GET_PLAYER(getOwner())
 #endif
 
+// Quick movement applies to everyone except human players' units,
+// but human units on auto-explore also skip move animations
+static bool IsQuickMovementFor(const CvUnit* pUnit)
+{
+	if(pUnit && pUnit->isHuman())
+	{
+		// Auto-exploring units move instantly
+		if(pUnit->GetAutomateType() == AUTOMATE_EXPLORE)
+			return true;
+
+		return false;          // other human units always get move animations
+	}
+	return true;               // AI and barbarians always move instantly
+}
 
 namespace FSerialization
 {
@@ -16269,7 +16283,8 @@ void CvUnit::setXY(int iX, int iY, bool bGroup, bool bUpdate, bool bShow, bool b
 			if(bCheckPlotVisible && (pNewPlot->isVisibleToWatchingHuman() || pOldPlot->isVisibleToWatchingHuman()))
 				bShow = true;
 
-			if(CvPreGame::quickMovement())
+			//if(CvPreGame::quickMovement())
+			if (IsQuickMovementFor(this))
 			{
 				bShow = false;
 			}
@@ -23120,7 +23135,9 @@ bool CvUnit::UnitMove(CvPlot* pPlot, bool bCombat, CvUnit* pCombatUnit, bool bEn
 		bExecuteMove = true;
 	}
 
-	if(CvPreGame::quickMovement())
+	//quick move call
+	//if(CvPreGame::quickMovement())
+	if(IsQuickMovementFor(this))
 	{
 		bExecuteMove = false;
 	}
