@@ -1,5 +1,5 @@
 /*	-------------------------------------------------------------------------------------------------------
-	© 1991-2012 Take-Two Interactive Software and its subsidiaries.  Developed by Firaxis Games.  
+	ï¿½ 1991-2012 Take-Two Interactive Software and its subsidiaries.  Developed by Firaxis Games.  
 	Sid Meier's Civilization V, Civ, Civilization, 2K Games, Firaxis Games, Take-Two Interactive Software 
 	and their respective logos are all trademarks of Take-Two interactive Software, Inc.  
 	All other marks and trademarks are the property of their respective owners.  
@@ -387,6 +387,22 @@ const char* CvLuaPlot::GetTypeName()
 {
 	return "Plot";
 }
+
+bool CvLuaPlot::IsValidInstance(lua_State *, int, CvPlot *pkPlot)
+{
+	CvMap &kMap = GC.getMap();
+	const int iNumPlots = kMap.numPlots();
+	if (iNumPlots <= 0)
+		return false;
+	const CvPlot *pFirst = kMap.plotByIndexUnchecked(0);
+	if (!pFirst)
+		return false;
+
+	const char *p = reinterpret_cast<const char *>(pkPlot);
+	const char *b = reinterpret_cast<const char *>(pFirst);
+	return p >= b && p < b + (size_t)iNumPlots * sizeof(CvPlot) && ((size_t)(p - b) % sizeof(CvPlot)) == 0;
+}
+
 //------------------------------------------------------------------------------
 
 //------------------------------------------------------------------------------

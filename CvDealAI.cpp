@@ -132,6 +132,7 @@ DealOfferResponseTypes CvDealAI::DoHumanOfferDealToThisAI(CvDeal* pDeal)
 			GC.GetEngineUserInterface()->SetDealInTransit(true);
 			auto_ptr<ICvDeal1> pDllDeal = GC.WrapDealPointer(&kDeal);
 			gDLL->sendNetDealAccepted(eFromPlayer, GetPlayer()->GetID(), pDllDeal.get(), iDealValueToMe, iValueImOffering, iValueTheyreOffering);
+			CvGame::NotifyPendingExeMessage();
 		}
 		// Deal between AI players, we can process it immediately
 		else
@@ -582,6 +583,7 @@ DemandResponseTypes CvDealAI::DoHumanDemand(CvDeal* pDeal)
 
 		auto_ptr<ICvDeal1> pDllDeal = GC.WrapDealPointer(&kDeal);
 		gDLL->sendNetDemandAccepted(eFromPlayer, GetPlayer()->GetID(), pDllDeal.get());
+		CvGame::NotifyPendingExeMessage();
 	}
 
 	return eResponse;

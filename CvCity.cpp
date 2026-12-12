@@ -14074,6 +14074,7 @@ bool CvCity::CreateProject(ProjectTypes eProjectType)
 			auto_ptr<ICvPlot1> pDllPlot(new CvDllPlot(plot()));
 			gDLL->GameplaySpaceshipEdited(pDllPlot.get(), eConstructed);
 			gDLL->sendLaunch(getOwner(), eVictory);
+			CvGame::NotifyPendingExeMessage();
 		}
 		else
 		{

@@ -1,5 +1,5 @@
 /*	-------------------------------------------------------------------------------------------------------
-	© 1991-2012 Take-Two Interactive Software and its subsidiaries.  Developed by Firaxis Games.  
+	ï¿½ 1991-2012 Take-Two Interactive Software and its subsidiaries.  Developed by Firaxis Games.  
 	Sid Meier's Civilization V, Civ, Civilization, 2K Games, Firaxis Games, Take-Two Interactive Software 
 	and their respective logos are all trademarks of Take-Two interactive Software, Inc.  
 	All other marks and trademarks are the property of their respective owners.  
@@ -612,6 +612,27 @@ void CvLuaUnit::PushMethods(lua_State* L, int t)
 const char* CvLuaUnit::GetTypeName()
 {
 	return "Unit";
+}
+
+void CvLuaUnit::PushValidationData(lua_State *L, CvUnit *pkUnit)
+{
+	lua_pushinteger(L, pkUnit->getOwner());
+	lua_setfield(L, -2, "__owner");
+	lua_pushinteger(L, pkUnit->GetID());
+	lua_setfield(L, -2, "__id");
+}
+
+bool CvLuaUnit::IsValidInstance(lua_State *L, int idx, CvUnit *pkUnit)
+{
+	lua_getfield(L, idx, "__owner");
+	int iOwner = (int)lua_tointeger(L, -1);
+	lua_pop(L, 1);
+	lua_getfield(L, idx, "__id");
+	int iID = (int)lua_tointeger(L, -1);
+	lua_pop(L, 1);
+	if (iOwner < 0 || iOwner >= MAX_PLAYERS)
+		return false;
+	return GET_PLAYER((PlayerTypes)iOwner).getUnit(iID) == pkUnit;
 }
 
 //------------------------------------------------------------------------------

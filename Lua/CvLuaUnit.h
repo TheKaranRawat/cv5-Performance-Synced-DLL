@@ -1,5 +1,5 @@
 /*	-------------------------------------------------------------------------------------------------------
-	© 1991-2012 Take-Two Interactive Software and its subsidiaries.  Developed by Firaxis Games.  
+	ï¿½ 1991-2012 Take-Two Interactive Software and its subsidiaries.  Developed by Firaxis Games.  
 	Sid Meier's Civilization V, Civ, Civilization, 2K Games, Firaxis Games, Take-Two Interactive Software 
 	and their respective logos are all trademarks of Take-Two interactive Software, Inc.  
 	All other marks and trademarks are the property of their respective owners.  
@@ -23,6 +23,8 @@ public:
 
 	//! Gets the type name
 	static const char* GetTypeName();
+	static void PushValidationData(lua_State *L, CvUnit *pkUnit);
+	static bool IsValidInstance(lua_State *L, int idx, CvUnit *pkUnit);
 
 protected:
 
