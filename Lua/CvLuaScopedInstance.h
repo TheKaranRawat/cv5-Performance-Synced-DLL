@@ -1,5 +1,5 @@
 /*	-------------------------------------------------------------------------------------------------------
-	� 1991-2012 Take-Two Interactive Software and its subsidiaries.  Developed by Firaxis Games.
+	© 1991-2012 Take-Two Interactive Software and its subsidiaries.  Developed by Firaxis Games.
 	Sid Meier's Civilization V, Civ, Civilization, 2K Games, Firaxis Games, Take-Two Interactive Software
 	and their respective logos are all trademarks of Take-Two interactive Software, Inc.
 	All other marks and trademarks are the property of their respective owners.
@@ -26,6 +26,10 @@ public:
 	static void PushValidationData(lua_State *, InstanceType *) {}
 	static bool IsValidInstance(lua_State *, int /*tableIdx*/, InstanceType *) { return true; }
 
+	//! Derived classes hide this to refuse pushing a pointer that is not a live object
+	//! (Push then pushes nil instead). Default: always allowed.
+	static bool CanPush(InstanceType *) { return true; }
+
 	//! Used by CvLuaMethodWrapper to know where first argument is.
 	static const int GetStartingArgIndex();
 
@@ -49,7 +53,10 @@ void CvLuaScopedInstance<Derived, InstanceType>::Push(lua_State *L, InstanceType
 	// otherwise push a new instance and assign it to __instances.
 
 	// NOTE: Raw gets and sets are used as an optimization over using lua_[get,set]field
-	if (pkType)
+
+	// FIX: refuse to wrap a pointer that is not a live object; Lua gets nil instead
+	// (see the else branch below), so every method that returns this type is covered.
+	if (pkType && Derived::CanPush(pkType))
 	{
 		// const int t = lua_gettop(L);
 

@@ -30,6 +30,7 @@ public:
 	//! Required by CvLuaScopedInstance.
 	static const char* GetTypeName();
 	static bool IsValidInstance(lua_State *L, int idx, CvPlot *pkPlot);
+	static bool CanPush(CvPlot *pkPlot);
 
 protected:
 

@@ -388,7 +388,7 @@ const char* CvLuaPlot::GetTypeName()
 	return "Plot";
 }
 
-bool CvLuaPlot::IsValidInstance(lua_State *, int, CvPlot *pkPlot)
+static bool IsPlotInMap(const CvPlot *pkPlot)
 {
 	CvMap &kMap = GC.getMap();
 	const int iNumPlots = kMap.numPlots();
@@ -401,6 +401,16 @@ bool CvLuaPlot::IsValidInstance(lua_State *, int, CvPlot *pkPlot)
 	const char *p = reinterpret_cast<const char *>(pkPlot);
 	const char *b = reinterpret_cast<const char *>(pFirst);
 	return p >= b && p < b + (size_t)iNumPlots * sizeof(CvPlot) && ((size_t)(p - b) % sizeof(CvPlot)) == 0;
+}
+
+bool CvLuaPlot::CanPush(CvPlot *pkPlot)
+{
+	return IsPlotInMap(pkPlot);
+}
+
+bool CvLuaPlot::IsValidInstance(lua_State *, int, CvPlot *pkPlot)
+{
+	return IsPlotInMap(pkPlot);
 }
 
 //------------------------------------------------------------------------------
